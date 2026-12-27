@@ -2,23 +2,27 @@
 set -euo pipefail
 
 # SignMIDI Dataset Bootstrap Helper
-# Run this on your local dev machine (with internet access & ~45 GB free disk space for full ASL Citizen,
-# or inspect the split CSVs inside the zip archive first to extract only the Top-100 MVP subset!).
+# ASL-LEX 2.0 tabular data is already bundled in data/asl_lex/ (CC BY 4.0).
+# ASL Citizen is ~42.8 GB and must stay local — its Microsoft Research license
+# forbids redistribution of the data or modifications to it.
 
 DATA_DIR="${1:-./data}"
 mkdir -p "${DATA_DIR}/asl_lex" "${DATA_DIR}/asl_citizen"
 
-echo "=== Step 1: ASL-LEX 2.0 Phonological Dictionary ==="
-echo "Download SignData CSV from:"
-echo "  - Official portal: https://asl-lex.org/download.html"
-echo "  - OSF repository:  https://osf.io/53vmf/"
-echo "Place the CSV at: ${DATA_DIR}/asl_lex/asl_lex_2.0.csv"
+echo "=== Step 1: ASL-LEX 2.0 Phonological Dictionary (bundled; re-download if needed) ==="
+echo "  curl -fL -o ${DATA_DIR}/asl_lex/signdata.csv    https://osf.io/download/9nygd/"
+echo "  curl -fL -o ${DATA_DIR}/asl_lex/signdataKEY.csv https://osf.io/download/ygq4v/"
+echo "  - Portal: https://asl-lex.org/download.html"
+echo "  - OSF:    https://osf.io/zpha4/  (license: CC BY 4.0; reference videos excluded)"
 echo ""
 
-echo "=== Step 2: Microsoft ASL Citizen Dataset ==="
+echo "=== Step 2: Microsoft ASL Citizen Dataset (LOCAL ONLY — do NOT commit or publish) ==="
 ASL_CITIZEN_URL="https://download.microsoft.com/download/b/8/8/b88c0bae-e6c1-43e1-8726-98cf5af36ca4/ASL_Citizen.zip"
-echo "Direct download command (resumable):"
+echo "Direct download command (resumable, ~42.8 GB):"
 echo "  curl -L -C - -o ${DATA_DIR}/asl_citizen/ASL_Citizen.zip \"${ASL_CITIZEN_URL}\""
 echo ""
-echo "Tip: Extract ONLY the split CSVs first so you can filter Top-50/Top-100 signs before unpacking 83k MP4s:"
+echo "License: https://www.microsoft.com/en-us/research/project/asl-citizen/dataset-license/"
+echo "  Non-commercial research only; redistribution of data or derivatives is prohibited."
+echo ""
+echo "Tip: Extract ONLY the split CSVs first so you can filter a Top-50/Top-100 MVP subset before unpacking 83k MP4s:"
 echo "  unzip -j ${DATA_DIR}/asl_citizen/ASL_Citizen.zip 'ASL_Citizen/splits/*.csv' -d ${DATA_DIR}/asl_citizen/splits/"

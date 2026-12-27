@@ -15,7 +15,9 @@ sign-midi/
 ├── AGENTS.md                     # Instructions & roadmap for AI coding agents (Claude Code / Codex)
 ├── CLAUDE.md                     # Symlink / mirror pointer to AGENTS.md
 ├── README.md                     # Project overview, quickstart, and architecture
+├── LICENSE                       # MIT license
 ├── pyproject.toml                # Python package configuration (Python 3.10+)
+├── data/asl_lex/                 # Bundled ASL-LEX 2.0 core CSVs (CC BY 4.0; no reference videos)
 ├── docs/
 │   ├── SPEC.md                   # SignMIDI v0.1 binary (.smid) & JSON (.smid.json) specification
 │   ├── FRONTEND_SPEC.md          # Spec for the DAW-style Sign Piano Roll & Avatar Player UI

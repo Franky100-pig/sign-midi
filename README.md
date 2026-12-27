@@ -24,10 +24,13 @@ PYTHONPATH=src python3 scripts/demo_benchmark.py
 ```
 
 ## Public Datasets Used
-1. **ASL-LEX 2.0** (Phonological Dictionary, 2,723 signs): `https://asl-lex.org/download.html` / `https://osf.io/53vmf/`
-2. **ASL Citizen** (Microsoft Research, 83,399 real-signer videos linked via `ASL-LEX Code`):
+1. **ASL-LEX 2.0** (Phonological Dictionary, 2,723 signs, CC BY 4.0): `https://asl-lex.org/download.html` / `https://osf.io/zpha4/`
+   - Core CSVs (`signdata.csv`, `signdataKEY.csv`, ~2 MB total) are bundled in [`data/asl_lex/`](./data/asl_lex/README.md) as the offline base data.
+   - Sign reference videos are © ASL-LEX.org and are **not** included.
+2. **ASL Citizen** (Microsoft Research, 83,399 real-signer videos linked via `ASL-LEX Code`, ~42.8 GB):
    - Metadata & Download: `https://www.microsoft.com/en-us/research/project/asl-citizen/`
    - Direct Archive: `https://download.microsoft.com/download/b/8/8/b88c0bae-e6c1-43e1-8726-98cf5af36ca4/ASL_Citizen.zip`
+   - **Local use only**: its license prohibits redistribution of the data or derivatives, so never commit it (or extracted landmarks/templates) to this repository. See [`scripts/download_guide.sh`](./scripts/download_guide.sh).
 
 ## Examples
 
