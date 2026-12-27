@@ -170,6 +170,137 @@ export function activeDuration(clip) {
   return Math.max(0.3, Math.min(clip.duration, last + 0.15));
 }
 
+const X_AXIS = new THREE.Vector3(1, 0, 0);
+
+// Compiled words carry full torso tracks but much less natural sway than mocap.
+// Add a small 2°-4° forward weight shift + breathing micro-motion so they blend
+// seamlessly with adjacent StudioGalt optical captures.
+function addCompiledTorsoMotion(clip, dstInfo) {
+  const dur = clip.duration;
+  const leanSpec = [
+    ['Spine', 0.052, 0.008, 0.0],
+    ['Spine1', 0.035, 0.010, 0.6],
+    ['Neck', 0.022, 0.006, 1.2],
+  ];
+  const delta = new THREE.Quaternion();
+  for (const [short, leanAmp, breathAmp, phase] of leanSpec) {
+    const name = (AVATAR_IS_MIXAMO ? 'mixamorig' : '') + short;
+    const track = clip.tracks.find((t) => t.name === `${name}.quaternion`);
+    if (!track) continue;
+    const q = new THREE.Quaternion();
+    for (let i = 0; i < track.times.length; i++) {
+      const t = track.times[i];
+      const p = dur > 0 ? Math.min(1, t / dur) : 0;
+      const angle = leanAmp * Math.sin(Math.PI * p) + breathAmp * Math.sin(t * 2.2 + phase);
+      delta.setFromAxisAngle(X_AXIS, angle);
+      q.set(track.values[i * 4], track.values[i * 4 + 1], track.values[i * 4 + 2], track.values[i * 4 + 3]);
+      q.multiply(delta);
+      track.values[i * 4] = q.x;
+      track.values[i * 4 + 1] = q.y;
+      track.values[i * 4 + 2] = q.z;
+      track.values[i * 4 + 3] = q.w;
+    }
+  }
+  return clip;
+}
+
+// ---------------------------------------------------------------------------
+// Continuous phrase baking: trim preparation/retraction of interior words,
+// smoothstep SLERP-bridge inter-note gaps, and produce ONE linear timeline.
+// ---------------------------------------------------------------------------
+function makePoseRig(info) {
+  const root = new THREE.Group();
+  const nodes = new Map();
+  for (const [name] of info) {
+    const o = new THREE.Object3D();
+    o.name = name;
+    nodes.set(name, o);
+  }
+  for (const [name, rest] of info) {
+    const o = nodes.get(name);
+    const parent = rest.parent ? nodes.get(rest.parent) : null;
+    (parent || root).add(o);
+    o.quaternion.copy(rest.restLocal);
+  }
+  return { root, nodes, names: [...info.keys()] };
+}
+
+export function bakePhraseClip(segments, { durationSec, ppqn, sampleRate = 60, phaseFn = (_, p) => p, name = 'phrase' }) {
+  const info = dstRestInfo;
+  if (!info.size || !segments.length) return null;
+  const rig = makePoseRig(info);
+  const names = rig.names;
+  const mixer = new THREE.AnimationMixer(rig.root);
+  const restValues = names.map((n) => info.get(n).restLocal.clone());
+  const q = new THREE.Quaternion();
+
+  function sample(clip, u) {
+    for (let i = 0; i < names.length; i++) rig.nodes.get(names[i]).quaternion.copy(restValues[i]);
+    if (clip) {
+      mixer.stopAllAction();
+      const action = mixer.clipAction(clip);
+      action.setLoop(THREE.LoopOnce, 1);
+      action.clampWhenFinished = true;
+      action.play();
+      mixer.setTime(Math.max(0, Math.min(clip.duration - 0.0001, u * clip.duration)));
+    }
+    return names.map((n) => rig.nodes.get(n).quaternion.clone());
+  }
+
+  const startPoses = segments.map((s) => s.clip ? sample(s.clip, s.uStart) : restValues);
+  const endPoses = segments.map((s) => s.clip ? sample(s.clip, s.uEnd) : restValues);
+  const relaxedPose = endPoses[endPoses.length - 1].map((qEnd, i) => qEnd.clone().slerp(restValues[i], 0.35));
+
+  const count = Math.max(1, Math.ceil(durationSec * sampleRate));
+  const times = new Float32Array(count + 1);
+  const valuesByName = new Map(names.map((n) => [n, new Float32Array((count + 1) * 4)]));
+  const tailStart = segments[segments.length - 1].endTick;
+  const tailSec = 0.4 * ppqn;
+
+  for (let k = 0; k <= count; k++) {
+    const t = Math.min(durationSec, k / sampleRate);
+    times[k] = t;
+    const tick = t * ppqn;
+    let pose = null;
+
+    const segIdx = segments.findIndex((s) => tick >= s.startTick && tick <= s.endTick);
+    if (segIdx >= 0) {
+      const s = segments[segIdx];
+      const linear = s.endTick > s.startTick ? (tick - s.startTick) / (s.endTick - s.startTick) : 0;
+      const u = s.uStart + (s.uEnd - s.uStart) * phaseFn(s.note, linear);
+      pose = s.clip ? sample(s.clip, u) : restValues;
+    } else {
+      let nextIdx = segments.findIndex((s) => s.startTick > tick);
+      if (nextIdx < 0) nextIdx = segments.length;
+      const prevIdx = nextIdx - 1;
+      if (prevIdx >= 0 && nextIdx < segments.length) {
+        const a = segments[prevIdx], b = segments[nextIdx];
+        const p = Math.max(0, Math.min(1, (tick - a.endTick) / Math.max(1, b.startTick - a.endTick)));
+        const s = p * p * (3 - 2 * p); // cubic smoothstep
+        pose = endPoses[prevIdx].map((qa, i) => qa.clone().slerp(startPoses[nextIdx][i], s));
+      } else if (prevIdx >= 0) {
+        const p = Math.max(0, Math.min(1, (tick - tailStart) / Math.max(1, tailSec)));
+        const s = p * p * (3 - 2 * p);
+        pose = endPoses[prevIdx].map((qEnd, i) => qEnd.clone().slerp(relaxedPose[i], s));
+      } else {
+        pose = startPoses[0];
+      }
+    }
+
+    for (let i = 0; i < names.length; i++) {
+      const arr = valuesByName.get(names[i]);
+      q.copy(pose[i]);
+      arr[k * 4] = q.x;
+      arr[k * 4 + 1] = q.y;
+      arr[k * 4 + 2] = q.z;
+      arr[k * 4 + 3] = q.w;
+    }
+  }
+
+  const tracks = names.map((n) => new THREE.QuaternionKeyframeTrack(`${n}.quaternion`, times, valuesByName.get(n)));
+  return new THREE.AnimationClip(name, durationSec, tracks);
+}
+
 export async function getClipForGloss(gloss) {
   if (!gloss) return null;
   const key = String(gloss).toUpperCase().replace(/[^A-Z0-9_-]/g, '');
@@ -209,6 +340,7 @@ export async function getClipForGloss(gloss) {
       mixamoRestInfo = restInfo(ref.scene);
     }
     retargetQuaternions(parsed, mixamoRestInfo, dstRestInfo);
+    addCompiledTorsoMotion(parsed, dstRestInfo);
     const source = signed.length ? 'Anatomical compiler' : `Fingerspell ${spelled.join('-')}`;
     return { clip: parsed, source };
   })();
@@ -287,9 +419,75 @@ export function applyBiomechanics(root, boneByName) {
 // ---------------------------------------------------------------------------
 // Unified humanoid avatar: Channel A (Mixamo bones) + Channel B (ARKit morphs)
 // ---------------------------------------------------------------------------
+function gradientBackground() {
+  const c = document.createElement('canvas');
+  c.width = 4; c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0, '#2c3a4d');
+  g.addColorStop(1, '#1a2230');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 4, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Studio-clay mannequin palette: dark slate "interpreter shirt", warm ivory
+// hands + head so finger grammar and brow grammar stay high contrast.
+function styleStudioMaterials(root) {
+  const ivory = new THREE.Color('#f0e4d6');
+  const slate = new THREE.Color('#334155');
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const name = o.name || '';
+    if (name === 'Body' && o.isSkinnedMesh) {
+      // GLTFLoader renames JOINTS_0/WEIGHTS_0 to skinIndex/skinWeight.
+      const joints = o.geometry.getAttribute('skinIndex') || o.geometry.getAttribute('JOINTS_0');
+      const weights = o.geometry.getAttribute('skinWeight') || o.geometry.getAttribute('WEIGHTS_0');
+      const skinnedBones = o.skeleton?.bones || [];
+      const count = o.geometry.getAttribute('position').count;
+      const colors = new Float32Array(count * 3);
+      const c = new THREE.Color();
+      if (joints && weights) {
+        // InterleavedBufferAttribute: use component accessors, not .array[i*4+k].
+        const getJ = ['getX', 'getY', 'getZ', 'getW'].map((fn) => joints[fn].bind(joints));
+        const getW = ['getX', 'getY', 'getZ', 'getW'].map((fn) => weights[fn].bind(weights));
+        for (let i = 0; i < count; i++) {
+          let handWeight = 0;
+          for (let k = 0; k < 4; k++) {
+            const bname = skinnedBones[getJ[k](i)]?.name || '';
+            if (bname.includes('Hand')) handWeight += getW[k](i);
+          }
+          const t = Math.max(0, Math.min(1, (handWeight - 0.15) / 0.55));
+          const s = t * t * (3 - 2 * t);
+          c.copy(slate).lerp(ivory, s);
+          colors[i * 3] = c.r;
+          colors[i * 3 + 1] = c.g;
+          colors[i * 3 + 2] = c.b;
+        }
+        o.geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        o.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.04 });
+      } else {
+        o.material = new THREE.MeshStandardMaterial({ color: slate, roughness: 0.72, metalness: 0.04 });
+      }
+    } else if (name === 'Head') {
+      o.material = new THREE.MeshStandardMaterial({ color: ivory, roughness: 0.72, metalness: 0.04 });
+    } else if (name === 'Eyes') {
+      o.material = new THREE.MeshStandardMaterial({
+        map: o.material?.map ?? null, color: '#ffffff', roughness: 0.35, metalness: 0.02,
+      });
+    } else if (name === 'Teeth' || name === 'Tongue') {
+      o.material = new THREE.MeshStandardMaterial({ color: '#ddd6cc', roughness: 0.6, metalness: 0.02 });
+    } else {
+      o.material = new THREE.MeshStandardMaterial({ color: '#263243', roughness: 0.75, metalness: 0.04 });
+    }
+  });
+}
+
 export async function createAvatar(container, accent, loadLabel, avatarGltf) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#121821');
+  scene.background = gradientBackground();
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 20);
   camera.position.set(0, 1.35, 2.95);
   camera.lookAt(0, 1.10, 0);
@@ -299,23 +497,30 @@ export async function createAvatar(container, accent, loadLabel, avatarGltf) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   container.appendChild(renderer.domElement);
 
-  scene.add(new THREE.AmbientLight(0xffffff, 1.15));
-  const key = new THREE.DirectionalLight(0xffffff, 1.5);
-  key.position.set(1.4, 2.5, 2.2);
+  // Soft 3-point studio lighting: hemisphere fills eye sockets to avoid the
+  // harsh dark shadows that make brow grammar look angry/uncanny.
+  scene.add(new THREE.HemisphereLight(0xddeeff, 0x222a38, 1.1));
+  scene.add(new THREE.AmbientLight(0xffffff, 0.25));
+  const key = new THREE.DirectionalLight(0xfff1e0, 1.35);
+  key.position.set(1.2, 2.2, 2.4);
   scene.add(key);
-  const rim = new THREE.DirectionalLight(accent, 0.8);
-  rim.position.set(-1.6, 1.6, -1.2);
+  const fill = new THREE.DirectionalLight(0xc5dcff, 0.55);
+  fill.position.set(-1.8, 1.2, 1.6);
+  scene.add(fill);
+  const rim = new THREE.DirectionalLight(accent, 0.35);
+  rim.position.set(-1.4, 1.6, -1.2);
   scene.add(rim);
 
   const floor = new THREE.Mesh(
     new THREE.CylinderGeometry(0.70, 0.70, 0.02, 40),
-    new THREE.MeshStandardMaterial({ color: '#1b2330', roughness: 0.9 })
+    new THREE.MeshStandardMaterial({ color: '#263243', roughness: 0.9 })
   );
   floor.position.set(0, 0.01, 0);
   scene.add(floor);
 
   const gltf = avatarGltf;
   const root = cloneSkeleton(gltf.scene);
+  styleStudioMaterials(root);
   if (!dstRestInfo.size) dstRestInfo = restInfo(root);
   const morphMeshes = [];
   const bones = [];
@@ -349,7 +554,30 @@ export async function createAvatar(container, accent, loadLabel, avatarGltf) {
 
   let nextBlink = 2.2 + Math.random() * 2.0;
   let blinkStart = -1;
-  function updateIdle(nowSec) {
+  let nextSaccade = 1.5 + Math.random();
+  let saccadeX = 0, saccadeY = 0, targetSaccadeX = 0, targetSaccadeY = 0;
+  let lastNowSec = -1;
+  let lastPoseTime = 0;
+
+  function stiffnessFor(name) {
+    if (/Hand(Thumb|Index|Middle|Ring|Pinky)/.test(name)) return 26;
+    if (/Hand$/.test(name)) return 20;
+    if (/ForeArm$/.test(name)) return 16;
+    if (/Shoulder$/.test(name)) return 10;
+    if (/Arm$/.test(name)) return 12;
+    if (/Spine|Neck|Head|Hips/.test(name)) return 8;
+    return 14;
+  }
+
+  const smoothedPose = new Map();
+  function resetToRest() {
+    for (const b of bones) {
+      const rest = dstRestInfo.get(THREE.PropertyBinding.sanitizeNodeName(b.name));
+      if (rest) b.quaternion.copy(rest.restLocal);
+    }
+  }
+
+  function updateIdle(nowSec, dt) {
     if (blinkStart < 0 && nowSec >= nextBlink) blinkStart = nowSec;
     let blink = 0;
     if (blinkStart >= 0) {
@@ -360,6 +588,35 @@ export async function createAvatar(container, accent, loadLabel, avatarGltf) {
     setMorph('eyeBlinkLeft', blink);
     setMorph('eyeBlinkRight', blink);
     if (spine2Bone) spine2Bone.rotation.x += Math.sin(nowSec * 1.7) * 0.012;
+
+    // Eye gaze follows the dominant hand height (~25% of ARKit eye range)
+    // plus subtle physiological micro-saccades every 1.5–2.5 s.
+    const head = bone('Head');
+    const hand = bone('RightHand');
+    let gazeY = 0;
+    if (head && hand) {
+      root.updateMatrixWorld(true);
+      const hp = head.getWorldPosition(new THREE.Vector3());
+      const wp = hand.getWorldPosition(new THREE.Vector3());
+      gazeY = Math.max(-0.25, Math.min(0.25, (wp.y - hp.y) * 0.25));
+    }
+    if (nowSec >= nextSaccade) {
+      targetSaccadeX = (Math.random() - 0.5) * 0.10;
+      targetSaccadeY = (Math.random() - 0.5) * 0.06;
+      nextSaccade = nowSec + 1.5 + Math.random();
+    }
+    const sa = 1 - Math.exp(-9 * dt);
+    saccadeX += (targetSaccadeX - saccadeX) * sa;
+    saccadeY += (targetSaccadeY - saccadeY) * sa;
+    const vy = gazeY + saccadeY;
+    setMorph('eyeLookUpLeft', Math.max(0, vy));
+    setMorph('eyeLookUpRight', Math.max(0, vy));
+    setMorph('eyeLookDownLeft', Math.max(0, -vy));
+    setMorph('eyeLookDownRight', Math.max(0, -vy));
+    setMorph('eyeLookOutLeft', Math.max(0, saccadeX));
+    setMorph('eyeLookOutRight', Math.max(0, saccadeX));
+    setMorph('eyeLookInLeft', Math.max(0, -saccadeX));
+    setMorph('eyeLookInRight', Math.max(0, -saccadeX));
   }
 
   document.getElementById(loadLabel)?.remove();
@@ -387,12 +644,20 @@ export async function createAvatar(container, accent, loadLabel, avatarGltf) {
   };
 
   function setPose(clip, time, expression, nowSec = performance.now() / 1000, cc11 = 64, poseKey = null, modifier = null) {
+    const dt = lastNowSec < 0 ? 1 / 60 : Math.min(0.1, Math.max(0.001, nowSec - lastNowSec));
+    lastNowSec = nowSec;
+    const jumped = Math.abs(time - lastPoseTime) > 0.25;
+    lastPoseTime = time;
+
     const key = poseKey ?? (clip ? clip.uuid : null);
     if (key !== activeKey) {
       fadeFrom = lastPose;
       fadeStart = nowSec;
       activeKey = key;
     }
+    // Deterministic per-frame baseline: never let shoulder/spine/head offsets
+    // accumulate across frames when a clip lacks those tracks.
+    resetToRest();
     if (!clip) {
       if (action) { action.stop(); action = null; activeClip = null; }
       if (idleAction) { idleAction.enabled = true; idleAction.play(); }
@@ -423,7 +688,7 @@ export async function createAvatar(container, accent, loadLabel, avatarGltf) {
 
     if (modifier) modifier(bone, nowSec);
     applyBiomechanics(root, bone);
-    updateIdle(nowSec);
+    updateIdle(nowSec, dt);
     applyARKitExpression(expression, setMorph);
     if (expression) {
       if (headBone) {
@@ -434,6 +699,21 @@ export async function createAvatar(container, accent, loadLabel, avatarGltf) {
         neckBone.rotation.x += expression.browFurrow * 0.02;
         neckBone.rotation.y += expression.headYaw * 0.35;
       }
+    }
+
+    // Frame-rate-independent exponential quaternion damping: muscle inertia
+    // across transitions between mocap and compiled signs (relaxed on seek).
+    const scale = jumped ? 4 : 1;
+    for (const b of bones) {
+      let q = smoothedPose.get(b);
+      if (!q) {
+        q = b.quaternion.clone();
+        smoothedPose.set(b, q);
+        continue;
+      }
+      const alpha = 1 - Math.exp(-stiffnessFor(b.name) * scale * dt);
+      q.slerp(b.quaternion, alpha);
+      b.quaternion.copy(q);
     }
     lastPose = snapshot();
     renderer.render(scene, camera);
