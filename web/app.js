@@ -270,6 +270,11 @@ async function getClipForGloss(gloss) {
         if (!track.name.startsWith('mixamorig')) track.name = 'mixamorig' + track.name;
       }
     }
+    if (!mixamoRestInfo) {
+      const ref = await loader.loadAsync(MOCAP.YOU);
+      mixamoRestInfo = restInfo(ref.scene);
+    }
+    retargetQuaternions(parsed, mixamoRestInfo, dstRestInfo);
     const source = signed.length ? 'Anatomical compiler' : `Fingerspell ${spelled.join('-')}`;
     return { clip: parsed, source };
   })();
@@ -310,6 +315,44 @@ function applyARKitExpression(expression, setMorph) {
 }
 
 // ---------------------------------------------------------------------------
+// Channel A biomechanics: forearm twist sharing + shoulder/spine coupling
+// ---------------------------------------------------------------------------
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const IDENTITY_Q = new THREE.Quaternion();
+
+function twistQuaternion(q, axis) {
+  const dot = q.x * axis.x + q.y * axis.y + q.z * axis.z;
+  return new THREE.Quaternion().setFromAxisAngle(axis, 2 * Math.atan2(dot, q.w));
+}
+
+function applyBiomechanics(root, boneByName) {
+  root.updateMatrixWorld(true);
+  const chest = boneByName('Spine2');
+  const chestPos = chest ? chest.getWorldPosition(new THREE.Vector3()) : null;
+  let lift = 0;
+  for (const side of ['Left', 'Right']) {
+    const hand = boneByName(`${side}Hand`);
+    const foreArm = boneByName(`${side}ForeArm`);
+    const shoulder = boneByName(`${side}Shoulder`);
+    if (!hand || !foreArm) continue;
+    // 1) Swing-twist decomposition: share 50% of wrist axial twist with forearm
+    const axis = foreArm.position.lengthSq() > 1e-6
+      ? foreArm.position.clone().normalize()
+      : Y_AXIS;
+    const halfTwist = IDENTITY_Q.clone().slerp(twistQuaternion(hand.quaternion, axis), 0.5);
+    hand.quaternion.premultiply(halfTwist.clone().invert());
+    foreArm.quaternion.multiply(halfTwist);
+    // 2) Shoulder / spine coupling when signing above chest height
+    if (chestPos) {
+      const handPos = hand.getWorldPosition(new THREE.Vector3());
+      lift = Math.max(lift, Math.min(1, Math.max(0, (handPos.y - chestPos.y) / 0.40)));
+    }
+    if (shoulder) shoulder.rotation.z += (side === 'Left' ? 1 : -1) * lift * 0.17;
+  }
+  if (chest) chest.rotation.x += lift * (5 * Math.PI / 180);
+}
+
+// ---------------------------------------------------------------------------
 // Unified humanoid avatar: Channel A (Mixamo bones) + Channel B (ARKit morphs)
 // ---------------------------------------------------------------------------
 async function createAvatar(container, accent, loadLabel, avatarGltf) {
@@ -343,7 +386,9 @@ async function createAvatar(container, accent, loadLabel, avatarGltf) {
   const root = cloneSkeleton(gltf.scene);
   if (!dstRestInfo.size) dstRestInfo = restInfo(root);
   const morphMeshes = [];
+  const bones = [];
   root.traverse((o) => {
+    if (o.isBone) bones.push(o);
     if (!o.isMesh) return;
     o.castShadow = false;
     o.frustumCulled = false;
@@ -399,13 +444,28 @@ async function createAvatar(container, accent, loadLabel, avatarGltf) {
   resize();
 
   let activeClip = null;
+  let activeKey = null;
   let action = null;
+  let lastPose = null;
+  let fadeFrom = null;
+  let fadeStart = -1;
+  const snapshot = () => {
+    const m = new Map();
+    for (const b of bones) m.set(b, b.quaternion.clone());
+    return m;
+  };
 
-  function setPose(clip, time, expression, nowSec = performance.now() / 1000) {
+  function setPose(clip, time, expression, nowSec = performance.now() / 1000, cc11 = 64, poseKey = null) {
+    const key = poseKey ?? (clip ? clip.uuid : null);
+    if (key !== activeKey) {
+      fadeFrom = lastPose;
+      fadeStart = nowSec;
+      activeKey = key;
+    }
     if (!clip) {
       if (action) { action.stop(); action = null; activeClip = null; }
       if (idleAction) { idleAction.enabled = true; idleAction.play(); }
-      mixer.update(0);
+      mixer.setTime(0);
     } else {
       if (clip !== activeClip) {
         if (idleAction) idleAction.stop();
@@ -418,8 +478,22 @@ async function createAvatar(container, accent, loadLabel, avatarGltf) {
       }
       mixer.setTime(Math.max(0, Math.min(clip.duration - 0.001, time)));
     }
-    applyARKitExpression(expression, setMorph);
+
+    // 3) Co-articulation: 100–150 ms SLERP cross-fade, accelerated by CC11
+    if (fadeFrom && fadeStart >= 0) {
+      const dur = 0.15 - 0.05 * Math.max(0, Math.min(1, cc11 / 127));
+      const p = Math.max(0, Math.min(1, (nowSec - fadeStart) / dur));
+      const ease = p * p * (3 - 2 * p);
+      for (const b of bones) {
+        const from = fadeFrom.get(b);
+        if (from) b.quaternion.slerpQuaternions(from, b.quaternion, ease);
+      }
+      if (p >= 1) fadeFrom = null;
+    }
+
+    applyBiomechanics(root, bone);
     updateIdle(nowSec);
+    applyARKitExpression(expression, setMorph);
     if (expression) {
       if (headBone) {
         headBone.rotation.x += expression.browFurrow * 0.04 - expression.browRaise * 0.03;
@@ -430,6 +504,7 @@ async function createAvatar(container, accent, loadLabel, avatarGltf) {
         neckBone.rotation.y += expression.headYaw * 0.35;
       }
     }
+    lastPose = snapshot();
     renderer.render(scene, camera);
   }
   return { setPose, ready: true };
@@ -615,8 +690,8 @@ async function boot() {
       };
       if (note) {
         getClipForGloss(gloss).then(({ clip, source }) => {
-          avatarA.setPose(clip, linear * clip.duration, null, nowSec);
-          avatarB.setPose(clip, warped * clip.duration, expression, nowSec);
+          avatarA.setPose(clip, linear * clip.duration, null, nowSec, cc11, gloss);
+          avatarB.setPose(clip, warped * clip.duration, expression, nowSec, cc11, gloss);
           $('gloss-a').textContent = gloss;
           $('gloss-b').textContent = gloss;
           $('src-a').textContent = source;
