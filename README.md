@@ -1,0 +1,36 @@
+# SignMIDI (`sign-midi`)
+
+> **Symbolic + Expressive Compression for American Sign Language (ASL), Inspired by MIDI 1.0**
+
+Traditional sign language transmission faces a painful trade-off:
+- **Raw Video / 3D Pose Streams ("WAV")**: Expressive, but heavy (`2–5 MB` per clip for RGB video; `~80 KB` for raw 3D keypoints), bandwidth-fragile, non-editable, and contaminated by camera jitter and signer appearance noise.
+- **Generation-1 Linguistic Notation ("Sheet Music", e.g., HamNoSys / SiGML)**: Tiny (`< 1 KB`), clean, and editable, but **robotic**—lacking human acceleration dynamics (`Velocity`), rhythmic holds (`Rubato`), and grammatical facial contours (`Non-Manual Features`).
+
+**SignMIDI (`.smid`)** bridges both worlds just like MIDI did for music:
+1. **Generation-1 Phonological Notes (`CH0` / `CH1`)**: Anchored to **ASL-LEX 2.0** discrete phonology (`SelectedFingers`, `Flexion`, `MajorLocation`, `MinorLocation`, `Movement`, `SignType`)—guaranteeing **zero spatial finger-jitter noise**.
+2. **Multi-Signer Denoised Expressive Envelopes (`CH2` / `CH3`)**: Extracts body-normalized speed curves (`Velocity` `0–127`, `CC11` speed envelope) and grammatical eyebrow/head/mouth curves (`CC20–CC23`) across ~30 Deaf signers per word from **ASL Citizen**, cancelling single-camera noise via **Dynamic Time Warping Barycenter Averaging (DBA)**.
+3. **Compact Binary Wire Format (`.smid`)**: Uses MIDI Variable-Length Quantity (VLQ) delta ticks and bit-packed phonological bytes to compress a 2-second expressive ASL sign into **~60–120 bytes** (**>15,000× smaller** than MP4 video).
+
+---
+
+## Quickstart
+
+```bash
+# 1. Run unit test suite (zero external dependencies beyond numpy & scipy)
+PYTHONPATH=src python3 -m unittest discover -s tests -v
+
+# 2. Run synthetic multi-signer DBA denoising + binary .smid compression benchmark
+PYTHONPATH=src python3 scripts/demo_benchmark.py
+```
+
+## Public Datasets Used
+1. **ASL-LEX 2.0** (Phonological Dictionary, 2,723 signs): `https://asl-lex.org/download.html` / `https://osf.io/53vmf/`
+2. **ASL Citizen** (Microsoft Research, 83,399 real-signer videos linked via `ASL-LEX Code`):
+   - Metadata & Download: `https://www.microsoft.com/en-us/research/project/asl-citizen/`
+   - Direct Archive: `https://download.microsoft.com/download/b/8/8/b88c0bae-e6c1-43e1-8726-98cf5af36ca4/ASL_Citizen.zip`
+
+## Examples
+
+- [`examples/you_go_where.smid`](./examples/you_go_where.smid) and [`examples/you_go_where.smid.json`](./examples/you_go_where.smid.json) — a sample `"IX-2 GO WHERE?"` packet in binary and JSON form.
+
+See [`AGENTS.md`](./AGENTS.md) for the milestone build plan, [`docs/SPEC.md`](./docs/SPEC.md) for the `.smid` binary specification, and [`docs/ESSAY_BRIDGE.md`](./docs/ESSAY_BRIDGE.md) for the architecture essay bridge.

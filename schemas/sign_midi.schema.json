@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://signmidi.org/schemas/v0.1/sign_midi.schema.json",
+  "title": "SignMIDI Score (.smid.json)",
+  "type": "object",
+  "required": ["format_version", "language", "ppqn", "lexicon", "notes", "controls"],
+  "properties": {
+    "format_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "language": {
+      "type": "string",
+      "enum": ["ASL", "CSL", "BSL"]
+    },
+    "ppqn": {
+      "type": "integer",
+      "minimum": 60,
+      "maximum": 9600,
+      "default": 480,
+      "description": "Ticks per second"
+    },
+    "lexicon": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["lex_id", "asl_lex_code", "gloss"],
+        "properties": {
+          "lex_id": { "type": "integer", "minimum": 0, "maximum": 65534 },
+          "asl_lex_code": { "type": "string" },
+          "gloss": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "tick_on",
+          "duration",
+          "channel",
+          "lex_id",
+          "sign_type",
+          "selected_fingers",
+          "flexion",
+          "major_location",
+          "minor_location",
+          "movement_type",
+          "velocity",
+          "attack_pct",
+          "hold_pct"
+        ],
+        "properties": {
+          "tick_on": { "type": "integer", "minimum": 0 },
+          "duration": { "type": "integer", "minimum": 1 },
+          "channel": { "type": "integer", "enum": [0, 1] },
+          "lex_id": { "type": "integer", "minimum": 0, "maximum": 65535 },
+          "sign_type": { "type": "integer", "minimum": 0, "maximum": 7 },
+          "selected_fingers": { "type": "integer", "minimum": 0, "maximum": 31 },
+          "flexion": { "type": "integer", "minimum": 0, "maximum": 7 },
+          "major_location": { "type": "integer", "minimum": 0, "maximum": 7 },
+          "minor_location": { "type": "integer", "minimum": 0, "maximum": 31 },
+          "movement_type": { "type": "integer", "minimum": 0, "maximum": 7 },
+          "velocity": { "type": "integer", "minimum": 0, "maximum": 127 },
+          "attack_pct": { "type": "integer", "minimum": 0, "maximum": 100 },
+          "hold_pct": { "type": "integer", "minimum": 0, "maximum": 100 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "controls": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["tick", "cc_number", "value"],
+        "properties": {
+          "tick": { "type": "integer", "minimum": 0 },
+          "cc_number": { "type": "integer", "minimum": 0, "maximum": 127 },
+          "value": { "type": "integer", "minimum": 0, "maximum": 127 }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

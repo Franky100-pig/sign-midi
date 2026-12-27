@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sign-midi"
+version = "0.1.0"
+description = "MIDI-inspired symbolic and expressive kinematics compression for American Sign Language (ASL)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+]
+
+[project.optional-dependencies]
+vision = [
+    "mediapipe>=0.10.9",
+    "opencv-python>=4.8",
+    "pandas>=2.0",
+    "tqdm>=4.65",
+]
+dev = [
+    "pytest>=7.4",
+    "jsonschema>=4.18",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
