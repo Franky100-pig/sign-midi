@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/libs/meshopt_decoder.module.js';
+import { clone as cloneSkeleton } from './vendor/utils/SkeletonUtils.js';
 import { compileUtterance } from './vendor/sign-language.js';
 
 const $ = (id) => document.getElementById(id);
@@ -29,6 +30,8 @@ const MOCAP = {
   'IX-2': './assets/mocap/YOU.glb',
 };
 const clipCache = new Map();
+let dstRestInfo = new Map();
+let mixamoRestInfo = null;
 
 // ---------------------------------------------------------------------------
 // .smid binary reader (VLQ delta ticks + optional zlib payload)
@@ -118,11 +121,11 @@ function setScore(next, byteSize = null) {
   renderRoll();
 }
 
-function sampleCC(ccNumber, tick) {
+function sampleCC(ccNumber, tick, neutral = 64) {
   const pts = score.controls
     .filter((c) => c.cc_number === ccNumber)
     .sort((a, b) => a.tick - b.tick);
-  if (!pts.length) return 64;
+  if (!pts.length) return neutral;
   if (tick <= pts[0].tick) return pts[0].value;
   for (let i = 1; i < pts.length; i++) {
     if (tick <= pts[i].tick) {
@@ -161,6 +164,56 @@ function warpedPhase(note, p) {
 }
 
 // ---------------------------------------------------------------------------
+// Rest-pose-aware retargeting: Mixamo mocap -> A-pose CC0 signer rig
+// ---------------------------------------------------------------------------
+function restInfo(root) {
+  root.updateMatrixWorld(true);
+  const info = new Map();
+  root.traverse((o) => {
+    if (!o.name || (!o.isBone && !o.name.startsWith('mixamorig'))) return;
+    info.set(THREE.PropertyBinding.sanitizeNodeName(o.name), {
+      restWorld: o.getWorldQuaternion(new THREE.Quaternion()).clone(),
+      restLocal: o.quaternion.clone(),
+      parent: o.parent ? THREE.PropertyBinding.sanitizeNodeName(o.parent.name) : null,
+    });
+  });
+  return info;
+}
+
+function retargetQuaternions(clip, srcInfo, dstInfo) {
+  const alignCache = new Map();
+  for (const track of clip.tracks) {
+    if (!track.name.endsWith('.quaternion')) continue;
+    const bone = THREE.PropertyBinding.sanitizeNodeName(track.name.slice(0, -'.quaternion'.length));
+    const src = srcInfo.get(bone);
+    const dst = dstInfo.get(bone);
+    if (!src || !dst) continue;
+    const parentName = src.parent;
+    const srcParent = srcInfo.get(parentName)?.restWorld;
+    const dstParent = dstInfo.get(parentName)?.restWorld;
+    if (!srcParent || !dstParent) continue;
+    let align = alignCache.get(parentName);
+    if (!align) {
+      align = dstParent.clone().multiply(srcParent.clone().invert());
+      alignCache.set(parentName, align);
+    }
+    const srcRestInv = src.restLocal.clone().invert();
+    const alignInv = align.clone().invert();
+    const q = new THREE.Quaternion();
+    for (let i = 0; i < track.values.length; i += 4) {
+      q.set(track.values[i], track.values[i + 1], track.values[i + 2], track.values[i + 3]);
+      // local delta in source rest space -> parent-aligned delta -> target local
+      q.premultiply(srcRestInv).premultiply(align).multiply(alignInv).premultiply(dst.restLocal);
+      track.values[i] = q.x;
+      track.values[i + 1] = q.y;
+      track.values[i + 2] = q.z;
+      track.values[i + 3] = q.w;
+    }
+  }
+  return clip;
+}
+
+// ---------------------------------------------------------------------------
 // Clip resolution: real mocap first, anatomical compiler / fingerspelling fallback
 // ---------------------------------------------------------------------------
 function activeDuration(clip) {
@@ -191,7 +244,14 @@ async function getClipForGloss(gloss) {
       try {
         const gltf = await loader.loadAsync(MOCAP[key]);
         if (gltf.animations?.length) {
+          if (!mixamoRestInfo) mixamoRestInfo = restInfo(gltf.scene);
           const raw = gltf.animations[0];
+          // StudioGalt clips carry cm-scale static bone translation offsets; the
+          // CC0 signer rig is meter-scale, so keep only Mixamo quaternion rotations.
+          raw.tracks = raw.tracks.filter(
+            (t) => t.name.endsWith('.quaternion') && !t.name.startsWith('Locator_Root')
+          );
+          retargetQuaternions(raw, mixamoRestInfo, dstRestInfo);
           raw.duration = activeDuration(raw);
           if (!AVATAR_IS_MIXAMO) {
             for (const track of raw.tracks) track.name = track.name.replace(/^mixamorig/, '');
@@ -218,9 +278,41 @@ async function getClipForGloss(gloss) {
 }
 
 // ---------------------------------------------------------------------------
-// Real humanoid avatar (Xbot GLB, Mixamo skeleton with finger bones)
+// Channel B: ARKit 52 blendshape mapping (.smid CH3 -> morphTargetInfluences)
 // ---------------------------------------------------------------------------
-async function createAvatar(container, accent, loadLabel) {
+const EXPRESSION_MORPHS = [
+  'browInnerUp', 'browOuterUpLeft', 'browOuterUpRight',
+  'browDownLeft', 'browDownRight',
+  'eyeWideLeft', 'eyeWideRight', 'eyeSquintLeft', 'eyeSquintRight',
+  'eyeBlinkLeft', 'eyeBlinkRight',
+  'jawOpen', 'mouthFunnel',
+];
+
+function applyARKitExpression(expression, setMorph) {
+  for (const name of EXPRESSION_MORPHS) {
+    if (name !== 'eyeBlinkLeft' && name !== 'eyeBlinkRight') setMorph(name, 0);
+  }
+  if (!expression) return;
+  const raise = Math.max(0, expression.browRaise || 0);
+  const furrow = Math.max(0, expression.browFurrow || 0);
+  const mouth = Math.max(0, Math.min(1, expression.mouthOpen || 0));
+  setMorph('browInnerUp', raise);
+  setMorph('browOuterUpLeft', raise * 0.85);
+  setMorph('browOuterUpRight', raise * 0.85);
+  setMorph('eyeWideLeft', raise * 0.3);
+  setMorph('eyeWideRight', raise * 0.3);
+  setMorph('browDownLeft', furrow);
+  setMorph('browDownRight', furrow);
+  setMorph('eyeSquintLeft', furrow * 0.4);
+  setMorph('eyeSquintRight', furrow * 0.4);
+  setMorph('jawOpen', mouth * 0.7);
+  setMorph('mouthFunnel', mouth * 0.3);
+}
+
+// ---------------------------------------------------------------------------
+// Unified humanoid avatar: Channel A (Mixamo bones) + Channel B (ARKit morphs)
+// ---------------------------------------------------------------------------
+async function createAvatar(container, accent, loadLabel, avatarGltf) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#121821');
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 20);
@@ -247,16 +339,52 @@ async function createAvatar(container, accent, loadLabel) {
   floor.position.set(0, 0.01, 0);
   scene.add(floor);
 
-  const gltf = await loader.loadAsync(AVATAR_URL);
-  const root = gltf.scene;
-  root.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });
+  const gltf = avatarGltf;
+  const root = cloneSkeleton(gltf.scene);
+  if (!dstRestInfo.size) dstRestInfo = restInfo(root);
+  const morphMeshes = [];
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = false;
+    o.frustumCulled = false;
+    if (o.morphTargetDictionary && o.morphTargetInfluences) morphMeshes.push(o);
+  });
   scene.add(root);
   const mixer = new THREE.AnimationMixer(root);
-  const headBone = root.getObjectByName(AVATAR_IS_MIXAMO ? 'mixamorigHead' : 'Head');
-  const neckBone = root.getObjectByName(AVATAR_IS_MIXAMO ? 'mixamorigNeck' : 'Neck');
+  const bone = (name) =>
+    root.getObjectByName(`mixamorig${name}`) ||
+    root.getObjectByName(`mixamorig:${name}`) ||
+    root.getObjectByName(name);
+  const headBone = bone('Head');
+  const neckBone = bone('Neck');
+  const spine2Bone = bone('Spine2');
   const idleClip = gltf.animations?.find((a) => /idle|breath/i.test(a.name)) ?? gltf.animations?.[0];
   const idleAction = idleClip ? mixer.clipAction(idleClip) : null;
   if (idleAction) idleAction.play();
+
+  function setMorph(name, value) {
+    const v = Math.max(0, Math.min(1, value));
+    for (const mesh of morphMeshes) {
+      const idx = mesh.morphTargetDictionary[name];
+      if (idx !== undefined) mesh.morphTargetInfluences[idx] = v;
+    }
+  }
+
+  // Micro-life: random 150 ms blink every 3–5 s + subtle breathing on Spine2
+  let nextBlink = 2.2 + Math.random() * 2.0;
+  let blinkStart = -1;
+  function updateIdle(nowSec) {
+    if (blinkStart < 0 && nowSec >= nextBlink) blinkStart = nowSec;
+    let blink = 0;
+    if (blinkStart >= 0) {
+      const p = (nowSec - blinkStart) / 0.15;
+      if (p >= 1) { blinkStart = -1; nextBlink = nowSec + 3 + Math.random() * 2; }
+      else blink = Math.sin(p * Math.PI);
+    }
+    setMorph('eyeBlinkLeft', blink);
+    setMorph('eyeBlinkRight', blink);
+    if (spine2Bone) spine2Bone.rotation.x += Math.sin(nowSec * 1.7) * 0.012;
+  }
 
   $(loadLabel)?.remove();
 
@@ -273,7 +401,7 @@ async function createAvatar(container, accent, loadLabel) {
   let activeClip = null;
   let action = null;
 
-  function setPose(clip, time, expression) {
+  function setPose(clip, time, expression, nowSec = performance.now() / 1000) {
     if (!clip) {
       if (action) { action.stop(); action = null; activeClip = null; }
       if (idleAction) { idleAction.enabled = true; idleAction.play(); }
@@ -290,12 +418,17 @@ async function createAvatar(container, accent, loadLabel) {
       }
       mixer.setTime(Math.max(0, Math.min(clip.duration - 0.001, time)));
     }
+    applyARKitExpression(expression, setMorph);
+    updateIdle(nowSec);
     if (expression) {
       if (headBone) {
-        headBone.rotation.x += expression.browFurrow * 0.10 - expression.browRaise * 0.09;
+        headBone.rotation.x += expression.browFurrow * 0.04 - expression.browRaise * 0.03;
         headBone.rotation.y += expression.headYaw;
       }
-      if (neckBone) neckBone.rotation.x += expression.browFurrow * 0.04;
+      if (neckBone) {
+        neckBone.rotation.x += expression.browFurrow * 0.02;
+        neckBone.rotation.y += expression.headYaw * 0.35;
+      }
     }
     renderer.render(scene, camera);
   }
@@ -425,9 +558,10 @@ function activeNote(tick) {
 }
 
 async function boot() {
+  const avatarGltf = await loader.loadAsync(AVATAR_URL);
   const [avatarA, avatarB] = await Promise.all([
-    createAvatar($('stage-a'), 0x3fd0c9, 'load-a'),
-    createAvatar($('stage-b'), 0xff9d4c, 'load-b'),
+    createAvatar($('stage-a'), 0x3fd0c9, 'load-a', avatarGltf),
+    createAvatar($('stage-b'), 0xff9d4c, 'load-b', avatarGltf),
   ]);
   const candidates = [
     './examples/you_go_where.smid',
@@ -472,24 +606,25 @@ async function boot() {
       const linear = note ? Math.min(1, Math.max(0, (currentTick - note.tick_on) / note.duration)) : 0;
       const warped = note ? warpedPhase(note, linear) : 0;
       const cc11 = sampleCC(11, currentTick);
+      const nowSec = now / 1000;
       const expression = {
         browRaise: Math.max(0, (sampleCC(20, currentTick) - 64) / 63),
         browFurrow: Math.max(0, (sampleCC(21, currentTick) - 64) / 63),
-        headYaw: ((sampleCC(22, currentTick) - 64) / 63) * 0.28,
-        mouthOpen: 0,
+        headYaw: ((sampleCC(22, currentTick) - 64) / 63) * 0.40,
+        mouthOpen: sampleCC(23, currentTick, 0) / 127,
       };
       if (note) {
         getClipForGloss(gloss).then(({ clip, source }) => {
-          avatarA.setPose(clip, linear * clip.duration, null);
-          avatarB.setPose(clip, warped * clip.duration, expression);
+          avatarA.setPose(clip, linear * clip.duration, null, nowSec);
+          avatarB.setPose(clip, warped * clip.duration, expression, nowSec);
           $('gloss-a').textContent = gloss;
           $('gloss-b').textContent = gloss;
           $('src-a').textContent = source;
           $('src-b').textContent = source;
         });
       } else {
-        avatarA.setPose(null, 0, null);
-        avatarB.setPose(null, 0, null);
+        avatarA.setPose(null, 0, null, nowSec);
+        avatarB.setPose(null, 0, null, nowSec);
         $('gloss-a').textContent = '—';
         $('gloss-b').textContent = '—';
         $('src-a').textContent = 'idle';
