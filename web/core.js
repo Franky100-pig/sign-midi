@@ -421,6 +421,7 @@ export async function createAvatar(container, accent, loadLabel, avatarGltf) {
       if (p >= 1) fadeFrom = null;
     }
 
+    if (modifier) modifier(bone, nowSec);
     applyBiomechanics(root, bone);
     updateIdle(nowSec);
     applyARKitExpression(expression, setMorph);
@@ -434,7 +435,6 @@ export async function createAvatar(container, accent, loadLabel, avatarGltf) {
         neckBone.rotation.y += expression.headYaw * 0.35;
       }
     }
-    if (modifier) modifier(bone, nowSec);
     lastPose = snapshot();
     renderer.render(scene, camera);
   }
