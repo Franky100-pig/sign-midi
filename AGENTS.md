@@ -84,6 +84,7 @@ Execute these milestones sequentially, running `pytest` (or `python3 -m unittest
 
 - [x] **M0 (Bootstrapped)**: Core `SignMIDI v0.1` schema, `.smid` binary VLQ codec, DBA multi-signer kinematics denoiser, lexicon joiner, and unit tests (`tests/test_core.py`).
 - [ ] **M1 — Real Data Ingestion CLI (`scripts/extract_landmarks.py`)**:
+  - Use `scripts/sample_asl_citizen.py` (HTTP Range) to fetch split CSVs and a small local video sample without downloading the 42.8 GB archive.
   - Parse `ASL-LEX 2.0` CSV + `ASL Citizen` split CSVs.
   - Select Top-100 signs ranked by subjective frequency and sample count (>= 20 signers/sign).
   - Run MediaPipe Pose + Hand + Face landmark extraction into `data/landmarks/` with resumable progress bar.
