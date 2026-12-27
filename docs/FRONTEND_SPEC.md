@@ -26,3 +26,26 @@ Modeled directly after Ableton Live / Logic Pro Piano Roll:
 3. **CC Automation Lanes (`CC11 Speed`, `CC20 Brow Raise`, `CC21 Brow Furrow`)**:
    - Smooth spline curves through sparse `ControlPoint` nodes.
    - **Interactive Linguistic Demo Toggle**: A 1-click button `"Toggle Statement <-> Question"` that flips `CC20_BROW_RAISE` from `64` to `110` on the final clause without changing a single hand note—demonstrating visually how ASL grammar works like musical modulation!
+
+---
+
+## 3. Symbol-to-Avatar Renderer ("Avatar SoundFont")
+
+The core claim of SignMIDI is that a `.smid` packet is **instructions for a local synthesizer**, not a video. The renderer is a deterministic `SignScore -> per-frame skeleton pose` compiler that can drive any humanoid rig with finger bones:
+
+| `.smid` field | Renderer target |
+| :--- | :--- |
+| `selected_fingers`, `flexion`, `Handshape.2.0` (ASL-LEX) | Finger joint angles via a handshape pose table (MediaPipe 21-point hand topology or MANO-like params) |
+| `major_location`, `minor_location`, `sign_type` | Body-relative wrist anchors (head, chin, chest, neutral space) + arm two-bone IK |
+| `movement_type`, `CC74_ARC`, `CC71_TENSION` | Wrist trajectory shape (line / arc / circle / repeat) |
+| `velocity`, `attack_pct`, `hold_pct`, `CC11_SPEED_ENV` | Time warp of the stroke: ease-in to peak, linguistic hold, release |
+| `CC20`–`CC23` | Eyebrow raise/furrow, head yaw/shake, mouth aperture blendshapes |
+
+**Practical build path (no ASL Citizen download required to close the loop):**
+1. **Stage A — Symbol playback**: Parse `examples/you_go_where.smid.json`, map handshape codes to a pose dictionary, interpolate between anchors, and render on a Three.js + glTF humanoid (or a lightweight 2D skeleton/SVG fallback first). This proves "abstract symbols -> virtual signer" end to end using only the bundled ASL-LEX data.
+2. **Stage B — Expressive groove**: Feed `CC11` and `CC20–CC23` into the time warp and facial blendshapes; wire up the A/B viewports from §2.
+3. **Stage C — Data-driven refinement**: Replace canonical trajectories with locally computed DBA templates from ASL Citizen (never commit the raw data or derivatives).
+
+**Reference implementations worth inspecting**: `@three-ws/sign-language` (npm) already compiles anatomical handshape / body-anchor / movement descriptions into a standard three.js `AnimationClip` with two-bone arm IK and face markers; `feifei9126/SignBridge` shows a dictionary-driven glTF avatar playback architecture. SignMIDI's advantage is that its expressive CC tracks already encode the timing and NMF modulation those systems usually hard-code.
+
+> Scope note: a symbol-driven avatar is a **compact sign playback instrument**, not a certified ASL interpreter. Any user-facing output should be reviewed by Deaf signers.
