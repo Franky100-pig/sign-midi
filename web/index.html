@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SignMIDI — Symbol-to-Avatar Studio</title>
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js" } }
+  </script>
+  <style>
+    :root {
+      --bg: #0e1117; --panel: #161b24; --panel-2: #1d2430; --border: #2b3444;
+      --text: #e6edf5; --muted: #8b98ac; --blue: #4c9aff; --orange: #ff9d4c;
+      --teal: #3fd0c9; --purple: #b088ff; --danger: #ff6b6b;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    header { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--panel); }
+    h1 { font-size: 16px; font-weight: 600; margin: 0; letter-spacing: .2px; }
+    h1 span { color: var(--blue); }
+    .sub { color: var(--muted); font-size: 12px; }
+    .spacer { flex: 1; }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge { border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; background: var(--panel-2); font-size: 12px; }
+    .badge b { color: var(--orange); font-variant-numeric: tabular-nums; }
+    button, label.btn { appearance: none; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); border-radius: 8px; padding: 7px 12px; font-size: 13px; cursor: pointer; transition: border-color .15s; }
+    button:hover, label.btn:hover { border-color: var(--blue); }
+    button.primary { background: var(--blue); border-color: var(--blue); color: #08111f; font-weight: 600; }
+    button.accent { border-color: var(--orange); color: var(--orange); }
+    input[type=file] { display: none; }
+    select { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px; }
+    main { padding: 16px 20px 24px; max-width: 1400px; margin: 0 auto; }
+    .viewports { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .viewport { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+    .vp-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--teal); }
+    .dot.exp { background: var(--orange); }
+    .vp-title { font-weight: 600; font-size: 13px; }
+    .vp-tag { margin-left: auto; font-size: 11px; color: var(--muted); }
+    .stage { height: 330px; position: relative; }
+    .stage canvas { display: block; width: 100%; height: 100%; }
+    .vp-foot { display: flex; gap: 14px; flex-wrap: wrap; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .vp-foot b { color: var(--text); font-weight: 500; }
+    .transport { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; flex-wrap: wrap; }
+    #scrub { flex: 1; min-width: 140px; accent-color: var(--blue); }
+    #clock { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 90px; text-align: right; }
+    .roll-wrap { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    .roll-head { display: flex; align-items: center; gap: 16px; padding: 9px 14px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+    .key { display: inline-flex; align-items: center; gap: 6px; }
+    .swatch { width: 10px; height: 10px; border-radius: 3px; }
+    #roll { display: block; width: 100%; height: 210px; cursor: pointer; }
+    footer { margin-top: 12px; font-size: 12px; color: var(--muted); line-height: 1.7; }
+    .error { color: var(--danger); font-size: 12px; }
+    .loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; pointer-events: none; }
+    @media (max-width: 820px) { .viewports { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1><span>SignMIDI</span> · Symbol-to-Avatar Studio</h1>
+      <div class="sub">Xbot humanoid (Mixamo skeleton + finger bones) driven by CC0 ASL mocap + anatomical handshape compiler</div>
+    </div>
+    <div class="spacer"></div>
+    <div class="badges">
+      <div class="badge">MP4 video <b>~2.4 MB</b></div>
+      <div class="badge">3D landmarks <b>~82 KB</b></div>
+      <div class="badge">.smid <b id="smid-size">189 B</b></div>
+    </div>
+    <label class="btn">Load .smid / .json<input id="file" type="file" accept=".smid,.json,.smid.json" /></label>
+    <button id="toggle-grammar" class="accent">Toggle statement ↔ question</button>
+  </header>
+
+  <main>
+    <div class="viewports">
+      <section class="viewport">
+        <div class="vp-head"><span class="dot"></span><span class="vp-title">Gen-1 baseline</span><span class="vp-tag">constant tempo · neutral face</span></div>
+        <div class="stage" id="stage-a"><div class="loading" id="load-a">Loading avatar…</div></div>
+        <div class="vp-foot"><span>Gloss: <b id="gloss-a">—</b></span><span>Source: <b id="src-a">—</b></span><span>Brow CC21: <b id="brow-a">64</b></span></div>
+      </section>
+      <section class="viewport">
+        <div class="vp-head"><span class="dot exp"></span><span class="vp-title">SignMIDI expressive</span><span class="vp-tag">CC11 groove · NMF markers</span></div>
+        <div class="stage" id="stage-b"><div class="loading" id="load-b">Loading avatar…</div></div>
+        <div class="vp-foot"><span>Gloss: <b id="gloss-b">—</b></span><span>Source: <b id="src-b">—</b></span><span>Speed CC11: <b id="speed-b">0</b></span><span>Brow CC21: <b id="brow-b">64</b></span></div>
+      </section>
+    </div>
+
+    <div class="transport">
+      <button id="play" class="primary">Pause</button>
+      <button id="restart">Restart</button>
+      <label class="sub">Speed</label>
+      <select id="rate"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option></select>
+      <input id="scrub" type="range" min="0" max="1000" value="0" />
+      <span id="clock">0.00 / 2.50 s</span>
+      <span id="status" class="error"></span>
+    </div>
+
+    <div class="roll-wrap">
+      <div class="roll-head">
+        <span class="key"><i class="swatch" style="background:var(--blue)"></i> CH0 Dominant hand</span>
+        <span class="key"><i class="swatch" style="background:var(--orange)"></i> Velocity</span>
+        <span class="key"><i class="swatch" style="background:var(--teal)"></i> CC11 Speed env</span>
+        <span class="key"><i class="swatch" style="background:var(--purple)"></i> CC21 Brow furrow</span>
+        <span class="spacer"></span>
+        <span id="score-info">—</span>
+      </div>
+      <canvas id="roll"></canvas>
+    </div>
+
+    <footer>
+      <b>Avatar</b>: Xbot (Mixamo skeleton with finger bones, from three.ws / Apache-2.0) ·
+      <b>Mocap</b>: StudioGalt Sign-Language-Mocap-Archive (CC0: APPLE, HELLO, WHERE, YOU) ·
+      <b>Sign compiler</b>: @three-ws/sign-language (Apache-2.0, 73-word ASL lexicon + fingerspelling fallback).<br />
+      A .smid note's gloss selects a real mocap clip when available, otherwise compiles anatomical handshape + body anchor +
+      movement into a three.js AnimationClip. CC11 warps playback tempo; CC20–23 drive facial/head markers (approximated on this non-blendshape rig).
+      Reference demo only; not a certified ASL interpreter.
+    </footer>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

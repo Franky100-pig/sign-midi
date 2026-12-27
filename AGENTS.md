@@ -18,6 +18,10 @@ sign-midi/
 ├── LICENSE                       # MIT license
 ├── pyproject.toml                # Python package configuration (Python 3.10+)
 ├── data/asl_lex/                 # Bundled ASL-LEX 2.0 core CSVs (CC BY 4.0; no reference videos)
+├── web/                          # Zero-build Symbol-to-Avatar studio (Three.js + CC0 mocap)
+│   ├── index.html / app.js       # .smid parser, A/B avatar playback, DAW piano roll
+│   ├── assets/                   # Xbot rig + StudioGalt CC0 mocap GLBs
+│   └── vendor/                   # Local three.js r160 + @three-ws/sign-language
 ├── docs/
 │   ├── SPEC.md                   # SignMIDI v0.1 binary (.smid) & JSON (.smid.json) specification
 │   ├── FRONTEND_SPEC.md          # Spec for the DAW-style Sign Piano Roll & Avatar Player UI
@@ -95,7 +99,7 @@ Execute these milestones sequentially, running `pytest` (or `python3 -m unittest
 - [ ] **M3 — Sentence Sequencer & Co-Articulation (`src/sign_midi/sequencer.py`)**:
   - Concatenate isolated sign presets into multi-sign ASL sentences (e.g., `TODAY IX-1 HAPPY` or `IX-2 NAME WHAT?` with grammatical `CC21_BROW_FURROW` arched across the wh-clause).
   - Implement smooth cubic Hermite transition blending between consecutive signs (analogous to MIDI `Legato` / `Portamento`).
-- [ ] **M4 — Interactive DAW Piano-Roll + Avatar Web Player (`web/`)**:
+- [ ] **M4 — Interactive DAW Piano-Roll + Avatar Web Player (`web/`)** *(Stage A demo landed: real Xbot rig + CC0 mocap + anatomical compiler, A/B playback & piano roll)*:
   - Follow `docs/FRONTEND_SPEC.md` to build an interactive browser player showing:
     1. Multi-track **Sign Piano Roll** (Dominant Hand notes, Non-Dominant Hand notes, Velocity stalks, and CC automation lanes for Speed & Eyebrows).
     2. Side-by-side **A/B Avatar Viewport**: Mode A ("Gen-1 Robotic Linear Interpolation") vs Mode B ("SignMIDI Expressive Groove + NMF") so viewers immediately see the human "breathing" difference!

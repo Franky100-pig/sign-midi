@@ -21,6 +21,9 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 
 # 2. Run synthetic multi-signer DBA denoising + binary .smid compression benchmark
 PYTHONPATH=src python3 scripts/demo_benchmark.py
+
+# 3. Visualize a .smid packet on a 3D signing avatar (zero build, no CDN)
+python3 -m http.server 8000   # then open http://127.0.0.1:8000/web/
 ```
 
 ## Public Datasets Used
