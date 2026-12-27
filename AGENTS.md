@@ -18,12 +18,16 @@ sign-midi/
 ├── LICENSE                       # MIT license
 ├── pyproject.toml                # Python package configuration (Python 3.10+)
 ├── data/asl_lex/                 # Bundled ASL-LEX 2.0 core CSVs (CC BY 4.0; no reference videos)
-├── web/                          # Zero-build Symbol-to-Avatar studio (Three.js + CC0 mocap)
-│   ├── index.html / app.js       # .smid parser, dual-channel A/B playback, DAW piano roll
+├── web/                          # Zero-build Symbol-to-Avatar studio + Symbol Lab (GitHub Pages)
+│   ├── index.html / app.js       # .smid A/B playback, DAW piano roll
+│   ├── symbols.html / symbols.js # Standard symbol catalog, phoneme synthesizer & .smid.json composer
+│   ├── core.js                   # Shared .smid parser, retargeting, ARKit morph & biomechanics runtime
 │   ├── assets/                   # CC0 signer.glb (52 Mixamo bones + 52 ARKit morphs) + mocap GLBs
 │   └── vendor/                   # Local three.js r160 + @three-ws/sign-language + SkeletonUtils
+├── .github/workflows/pages.yml   # Deploy web/ to GitHub Pages (Actions)
 ├── docs/
 │   ├── SPEC.md                   # SignMIDI v0.1 binary (.smid) & JSON (.smid.json) specification
+│   ├── SYMBOL_DICTIONARY.md      # Standard symbol tables, encoding rules & body motion mappings
 │   ├── FRONTEND_SPEC.md          # Spec for the DAW-style Sign Piano Roll & Avatar Player UI
 │   ├── AVATAR_MODEL_SELECTION.md # Open-source avatar/face model selection & dual-channel architecture
 │   └── ESSAY_BRIDGE.md           # Essay & architecture bridge note (JWST origami <-> piano roll)
