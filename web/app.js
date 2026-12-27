@@ -1,4 +1,4 @@
-import { THREE, loader, AVATAR_URL, AVATAR_IS_MIXAMO, MOCAP, parseSMID, getClipForGloss, createAvatar } from './core.js';
+import { THREE, loader, AVATAR_URL, AVATAR_IS_MIXAMO, MOCAP, parseSMID, getClipForGloss, createAvatar, bakePhraseClip } from './core.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -11,6 +11,11 @@ let originalCC21 = null;
 let questionMode = true;
 let lastFrame = performance.now();
 let warpTables = new Map();
+let phraseA = null;
+let phraseB = null;
+let phraseSegments = [];
+let phraseInfo = new Map();
+let bakeGeneration = 0;
 
 function setScore(next, byteSize = null) {
   score = next;
@@ -24,6 +29,46 @@ function setScore(next, byteSize = null) {
   if (byteSize !== null) $('smid-size').textContent = `${byteSize} B`;
   buildWarpTables();
   renderRoll();
+  rebuildPhrase();
+}
+
+// Preload every clip once and bake ONE continuous legato timeline per viewport.
+// Interior words are trimmed ([0.22, 0.78]) and inter-note gaps are SLERP
+// bridged so the hands stay in signing space instead of dropping to the sides.
+async function rebuildPhrase() {
+  const gen = ++bakeGeneration;
+  if (!score) return;
+  phraseA = phraseB = null;
+  const notes = score.notes.filter((n) => n.channel === 0).sort((a, b) => a.tick_on - b.tick_on);
+  if (!notes.length) return;
+  $('status').textContent = 'Compiling continuous phrase…';
+  const lex = new Map(score.lexicon.map((e) => [e.lex_id, e]));
+  const glosses = [...new Set(notes.map((n) => lex.get(n.lex_id)?.gloss).filter(Boolean))];
+  const loaded = await Promise.all(glosses.map(async (g) => [g, await getClipForGloss(g)]));
+  if (gen !== bakeGeneration) return;
+  const clipMap = new Map(loaded);
+  const segments = notes.map((n, i) => {
+    const gloss = lex.get(n.lex_id)?.gloss ?? '—';
+    const prev = notes[i - 1], next = notes[i + 1];
+    const gapBefore = prev ? n.tick_on - (prev.tick_on + prev.duration) : Infinity;
+    const gapAfter = next ? next.tick_on - (n.tick_on + n.duration) : Infinity;
+    return {
+      clip: clipMap.get(gloss)?.clip ?? null,
+      gloss,
+      source: clipMap.get(gloss)?.source ?? 'idle',
+      note: n,
+      startTick: n.tick_on,
+      endTick: n.tick_on + n.duration,
+      uStart: gapBefore < 240 ? 0.22 : 0.0,
+      uEnd: gapAfter < 240 ? 0.78 : 1.0,
+    };
+  });
+  phraseSegments = segments;
+  phraseInfo = new Map(segments.map((s) => [s.note, s]));
+  const opts = { durationSec: totalTicks / score.ppqn, ppqn: score.ppqn, sampleRate: 60 };
+  phraseA = bakePhraseClip(segments, { ...opts, phaseFn: (_, p) => p, name: 'phrase-linear' });
+  phraseB = bakePhraseClip(segments, { ...opts, phaseFn: (note, p) => warpedPhase(note, p), name: 'phrase-expressive' });
+  $('status').textContent = '';
 }
 
 function sampleCC(ccNumber, tick, neutral = 64) {
@@ -225,6 +270,7 @@ async function boot() {
     } catch (err) { lastErr = err; }
   }
   if (!score) $('status').textContent = `Cannot load example: ${lastErr?.message ?? 'unknown'}`;
+  else await rebuildPhrase();
 
   const params = new URLSearchParams(location.search);
   if (params.has('tick')) {
@@ -242,10 +288,6 @@ async function boot() {
     }
     if (score) {
       const note = activeNote(currentTick);
-      const entry = note ? score.lexicon.find((e) => e.lex_id === note.lex_id) : null;
-      const gloss = entry?.gloss ?? '—';
-      const linear = note ? Math.min(1, Math.max(0, (currentTick - note.tick_on) / note.duration)) : 0;
-      const warped = note ? warpedPhase(note, linear) : 0;
       const cc11 = sampleCC(11, currentTick);
       const nowSec = now / 1000;
       const expression = {
@@ -254,18 +296,20 @@ async function boot() {
         headYaw: ((sampleCC(22, currentTick) - 64) / 63) * 0.40,
         mouthOpen: sampleCC(23, currentTick, 0) / 127,
       };
-      if (note) {
-        getClipForGloss(gloss).then(({ clip, source }) => {
-          avatarA.setPose(clip, linear * clip.duration, null, nowSec, cc11, gloss);
-          avatarB.setPose(clip, warped * clip.duration, expression, nowSec, cc11, gloss);
-          $('gloss-a').textContent = gloss;
-          $('gloss-b').textContent = gloss;
-          $('src-a').textContent = source;
-          $('src-b').textContent = source;
-        });
+      if (phraseA && phraseB) {
+        const tSec = currentTick / score.ppqn;
+        avatarA.setPose(phraseA, tSec, null, nowSec, cc11, 'phrase-linear');
+        avatarB.setPose(phraseB, tSec, expression, nowSec, cc11, 'phrase-expressive');
+        let display = note ? phraseInfo.get(note) : null;
+        if (!display) for (const s of phraseSegments) if (s.startTick <= currentTick) display = s;
+        display ??= phraseSegments[0] ?? null;
+        $('gloss-a').textContent = display?.gloss ?? '—';
+        $('gloss-b').textContent = display?.gloss ?? '—';
+        $('src-a').textContent = display?.source ?? 'idle';
+        $('src-b').textContent = display?.source ?? 'idle';
       } else {
-        avatarA.setPose(null, 0, null, nowSec);
-        avatarB.setPose(null, 0, null, nowSec);
+        avatarA.setPose(null, 0, null, nowSec, cc11);
+        avatarB.setPose(null, 0, expression, nowSec, cc11);
         $('gloss-a').textContent = '—';
         $('gloss-b').textContent = '—';
         $('src-a').textContent = 'idle';
@@ -282,6 +326,13 @@ async function boot() {
     }
     requestAnimationFrame(frame);
   }
+  window.__signmidi = {
+    get score() { return score; },
+    get phraseA() { return phraseA; },
+    get phraseB() { return phraseB; },
+    avatarA, avatarB,
+    seek(tick) { currentTick = tick; playing = false; $('play').textContent = 'Play'; },
+  };
   requestAnimationFrame(frame);
 }
 

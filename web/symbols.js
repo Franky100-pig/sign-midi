@@ -156,6 +156,7 @@ const state = {
 let activeSymbol = null;
 let avatar = null;
 let nowSec = 0;
+let glossClip = null;
 
 function populateSelect(id, items) {
   $(id).innerHTML = items.map((s, i) => `<option value="${i}">${i} · ${s}</option>`).join('');
@@ -235,6 +236,15 @@ function showSymbol(item, category) {
   ].join('');
   $('sym-json').textContent = JSON.stringify(currentScore(), null, 2);
   document.querySelectorAll('.sym').forEach((b) => b.classList.toggle('active', b === activeSymbol._el));
+  glossClip = null;
+  if (state.mode === 'gloss' && state.gloss) {
+    getClipForGloss(state.gloss).then((res) => {
+      if (activeSymbol === item) {
+        glossClip = res;
+        $('source').textContent = res.source;
+      }
+    });
+  }
 }
 
 // Build catalog tabs & cards
@@ -455,15 +465,14 @@ async function boot() {
       mouthOpen: state.cc[23] / 127,
     };
     $('cc11-val').textContent = String(state.cc[11]);
-    if (state.mode === 'gloss' && state.gloss) {
-      getClipForGloss(state.gloss).then(({ clip, source }) => {
-        if (!clip) return;
-        const p = (nowSec * (0.6 + state.cc[11] / 150)) % clip.duration;
-        avatar.setPose(clip, p, expression, now / 1000, state.cc[11]);
-        $('source').textContent = source;
-      });
-    } else {
+    if (state.mode === 'gloss' && glossClip?.clip) {
+      const clip = glossClip.clip;
+      const p = (nowSec * (0.6 + state.cc[11] / 150)) % clip.duration;
+      avatar.setPose(clip, p, expression, now / 1000, state.cc[11], state.gloss);
+    } else if (state.mode === 'phoneme') {
       avatar.setPose(null, 0, expression, now / 1000, state.cc[11], 'phoneme', applyPhonemePose);
+    } else {
+      avatar.setPose(null, 0, expression, now / 1000, state.cc[11]);
     }
     if (closeUp) {
       avatar.root.updateMatrixWorld(true);
@@ -482,6 +491,7 @@ async function boot() {
     avatar.camera.updateProjectionMatrix();
     requestAnimationFrame(frame);
   }
+  window.__signmidi = { avatar, get state() { return state; } };
   requestAnimationFrame(frame);
 }
 
