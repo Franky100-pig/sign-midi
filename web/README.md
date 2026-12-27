@@ -1,6 +1,6 @@
 # SignMIDI Web — Symbol-to-Avatar Studio
 
-Zero-build, zero-backend browser demo that plays a `.smid` / `.smid.json` packet on a real rigged 3D humanoid.
+Zero-build, zero-backend browser demo that plays a `.smid` / `.smid.json` packet on a unified, rigged 3D humanoid with real facial blendshapes. See [`docs/AVATAR_MODEL_SELECTION.md`](../docs/AVATAR_MODEL_SELECTION.md) for the model selection and architecture rationale.
 
 ## Run
 
@@ -12,23 +12,37 @@ python3 -m http.server 8000
 
 An HTTP server is required (ES modules + `fetch` do not work over `file://`). All vendor libraries and 3D assets are bundled locally — no CDN or account needed.
 
-## What it does
+## Dual-channel architecture
 
-- Parses the binary `.smid` format (10-byte header, VLQ delta ticks, zlib payload via `DecompressionStream`) as well as `.smid.json`.
-- Resolves each note's `gloss` to a **real ASL motion-capture clip** when available, otherwise compiles anatomical handshape + body-anchor + movement into a three.js `AnimationClip` (with fingerspelling fallback for unknown words).
-- Side-by-side A/B playback: **Gen-1 baseline** (constant tempo, neutral face) vs **SignMIDI expressive** (CC11 speed-envelope time warp + CC20–23 facial/head markers).
-- DAW-style Piano Roll with note blocks, velocity stalks, CC11/CC21 curves, scrubbing, speed control, and a statement ↔ question toggle.
-- `?tick=<t>` pauses at a specific tick for deterministic screenshots.
+One single-file character (`assets/signer.glb`, 52 `mixamorig:` bones + 52 ARKit blendshapes on `Head`) is driven by two parallel channels per frame:
+
+- **Channel A — `Bone.quaternion`**: real CC0 ASL mocap (rest-pose retargeted from Mixamo T-pose to the CC0 A-pose rig) or anatomical compiler / fingerspelling fallback, plus `CC11` groove time warp, forearm twist sharing (50% wrist → forearm), shoulder/spine coupling, CC22 head yaw, and 100–150 ms cross-word SLERP co-articulation.
+- **Channel B — `SkinnedMesh.morphTargetInfluences`**: `CC20` brow raise, `CC21` brow furrow, `CC23` mouth open, plus 150 ms random blink every 3–5 s and subtle breathing on `Spine2`.
+
+Side-by-side A/B playback compares **Gen-1 baseline** (constant tempo, neutral face) vs **SignMIDI expressive** (CC11 groove + ARKit non-manual markers). The DAW Piano Roll shows note blocks, velocity stalks, CC11, CC20/CC21, and CC23 automation lanes. `?tick=<t>` pauses at a specific tick for deterministic screenshots.
 
 ## Bundled assets & licenses
 
 | Asset | Origin | License |
 | :--- | :--- | :--- |
-| `assets/xbot.glb` | [three.ws](https://github.com/nirholas/three.ws) `public/avatars/xbot.glb` (Mixamo skeleton, finger bones) | Apache-2.0 |
+| `assets/signer.glb` | [nirholas/three.ws](https://github.com/nirholas/three.ws) `workers/avatar-reconstruction/templates/parametric.glb` — MakeHuman/MPFB2 base + Anny Mixamo rig + ICT-FaceKit ARKit shapes | CC0-1.0 (mesh) / Apache-2.0 (Anny) / MIT (ICT-FaceKit); see `assets/signer.NOTICE` |
 | `assets/mocap/*.glb` | [StudioGalt Sign-Language-Mocap-Archive](https://github.com/StudioGalt/Sign-Language-Mocap-Archive) (APPLE, HELLO, WHERE, YOU) | CC0-1.0 |
 | `vendor/sign-language.js` | [@three-ws/sign-language](https://github.com/nirholas/sign-language) v0.1.1 (73-word ASL lexicon + fingerspelling) | Apache-2.0 |
-| `vendor/three.module.min.js`, `GLTFLoader.js`, `meshopt_decoder.module.js` | [three.js](https://github.com/mrdoob/three.js) r160 | MIT |
+| `vendor/three.module.min.js`, `GLTFLoader.js`, `SkeletonUtils.js`, `meshopt_decoder.module.js` | [three.js](https://github.com/mrdoob/three.js) r160 | MIT |
 
 ## Adding more mocap signs
 
-Download the `SLMA-*-gltf.zip` pack from StudioGalt releases, copy any `No Mesh Mixamo.glb` into `assets/mocap/`, and add `"GLOSS": "./assets/mocap/GLOSS.glb"` to the `MOCAP` map in `app.js`. The loader automatically trims trailing static frames so the motion fills the full note duration.
+Download the `SLMA-*-gltf.zip` pack from StudioGalt releases, copy any `No Mesh Mixamo.glb` into `assets/mocap/`, and add `"GLOSS": "./assets/mocap/GLOSS.glb"` to the `MOCAP` map in `app.js`. The loader trims trailing static frames, filters out cm-scale bone translation offsets, and retargets quaternion rotations onto the CC0 rig automatically.
+
+## Offline facial marker extraction
+
+To create your own CH3 control events from local sign videos:
+
+```bash
+pip install mediapipe opencv-python
+curl -L -o face_landmarker.task \
+  https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+python3 scripts/extract_face_blendshapes.py --dir data/asl_citizen/samples --model face_landmarker.task --out-dir /tmp/face_cc
+```
+
+The resulting `*.cc.json` contains `controls` entries (`tick`, `cc_number`, `value`) in the same format as `.smid.json`. Never commit ASL Citizen videos or extracted derivatives to this public repository.

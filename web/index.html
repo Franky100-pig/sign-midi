@@ -48,7 +48,7 @@
     .roll-head { display: flex; align-items: center; gap: 16px; padding: 9px 14px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); flex-wrap: wrap; }
     .key { display: inline-flex; align-items: center; gap: 6px; }
     .swatch { width: 10px; height: 10px; border-radius: 3px; }
-    #roll { display: block; width: 100%; height: 210px; cursor: pointer; }
+    #roll { display: block; width: 100%; height: 250px; cursor: pointer; }
     footer { margin-top: 12px; font-size: 12px; color: var(--muted); line-height: 1.7; }
     .error { color: var(--danger); font-size: 12px; }
     .loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; pointer-events: none; }
@@ -59,7 +59,7 @@
   <header>
     <div>
       <h1><span>SignMIDI</span> · Symbol-to-Avatar Studio</h1>
-      <div class="sub">Xbot humanoid (Mixamo skeleton + finger bones) driven by CC0 ASL mocap + anatomical handshape compiler</div>
+      <div class="sub">Unified CC0 humanoid (Mixamo 52-bone rig + 52 ARKit facial blendshapes) driven by CC0 ASL mocap &amp; SignMIDI CH3</div>
     </div>
     <div class="spacer"></div>
     <div class="badges">
@@ -79,9 +79,9 @@
         <div class="vp-foot"><span>Gloss: <b id="gloss-a">—</b></span><span>Source: <b id="src-a">—</b></span><span>Brow CC21: <b id="brow-a">64</b></span></div>
       </section>
       <section class="viewport">
-        <div class="vp-head"><span class="dot exp"></span><span class="vp-title">SignMIDI expressive</span><span class="vp-tag">CC11 groove · NMF markers</span></div>
+        <div class="vp-head"><span class="dot exp"></span><span class="vp-title">SignMIDI expressive</span><span class="vp-tag">CC11 groove · ARKit NMF</span></div>
         <div class="stage" id="stage-b"><div class="loading" id="load-b">Loading avatar…</div></div>
-        <div class="vp-foot"><span>Gloss: <b id="gloss-b">—</b></span><span>Source: <b id="src-b">—</b></span><span>Speed CC11: <b id="speed-b">0</b></span><span>Brow CC21: <b id="brow-b">64</b></span></div>
+        <div class="vp-foot"><span>Gloss: <b id="gloss-b">—</b></span><span>Source: <b id="src-b">—</b></span><span>CC11: <b id="speed-b">0</b></span><span>CC20: <b id="cc20-b">64</b></span><span>CC21: <b id="brow-b">64</b></span><span>CC23: <b id="cc23-b">0</b></span></div>
       </section>
     </div>
 
@@ -101,6 +101,8 @@
         <span class="key"><i class="swatch" style="background:var(--orange)"></i> Velocity</span>
         <span class="key"><i class="swatch" style="background:var(--teal)"></i> CC11 Speed env</span>
         <span class="key"><i class="swatch" style="background:var(--purple)"></i> CC21 Brow furrow</span>
+        <span class="key"><i class="swatch" style="background:#5ad1ff"></i> CC20 Brow raise</span>
+        <span class="key"><i class="swatch" style="background:#ff6fa5"></i> CC23 Mouth</span>
         <span class="spacer"></span>
         <span id="score-info">—</span>
       </div>
@@ -108,11 +110,12 @@
     </div>
 
     <footer>
-      <b>Avatar</b>: Xbot (Mixamo skeleton with finger bones, from three.ws / Apache-2.0) ·
-      <b>Mocap</b>: StudioGalt Sign-Language-Mocap-Archive (CC0: APPLE, HELLO, WHERE, YOU) ·
+      <b>Avatar</b>: signer.glb (CC0 MakeHuman/MPFB2 + Apache-2.0 Anny rig + MIT ICT-FaceKit; 52 Mixamo bones + 52 ARKit blendshapes) ·
+      <b>Mocap</b>: StudioGalt Sign-Language-Mocap-Archive (CC0: APPLE, HELLO, WHERE, YOU, rest-pose retargeted) ·
       <b>Sign compiler</b>: @three-ws/sign-language (Apache-2.0, 73-word ASL lexicon + fingerspelling fallback).<br />
-      A .smid note's gloss selects a real mocap clip when available, otherwise compiles anatomical handshape + body anchor +
-      movement into a three.js AnimationClip. CC11 warps playback tempo; CC20–23 drive facial/head markers (approximated on this non-blendshape rig).
+      Channel A drives bones (CC11 time warp, forearm twist sharing, shoulder/spine coupling, cross-word SLERP fade, CC22 head yaw);
+      Channel B drives Head morph targets (CC20 brow raise, CC21 brow furrow, CC23 mouth + idle blink/breath).
+      See <a href="../docs/AVATAR_MODEL_SELECTION.md" style="color:var(--blue)">docs/AVATAR_MODEL_SELECTION.md</a>.
       Reference demo only; not a certified ASL interpreter.
     </footer>
   </main>

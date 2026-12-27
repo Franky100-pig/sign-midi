@@ -526,7 +526,13 @@ function renderRoll() {
   ctx.fillRect(0, 0, w, h);
 
   const xOf = (t) => (t / totalTicks) * w;
-  const lanes = [{ y: 22, h: 60, label: 'CH0' }, { y: 84, h: 42, label: 'VEL' }, { y: 128, h: 40, label: 'CC11' }, { y: 170, h: 38, label: 'CC21' }];
+  const lanes = [
+    { y: 22, h: 58, label: 'CH0' },
+    { y: 82, h: 40, label: 'VEL' },
+    { y: 124, h: 38, label: 'CC11' },
+    { y: 164, h: 38, label: 'CC20/21' },
+    { y: 204, h: 38, label: 'CC23' },
+  ];
   for (const l of lanes) {
     ctx.fillStyle = '#161d29';
     ctx.fillRect(0, l.y, w, l.h);
@@ -559,7 +565,7 @@ function renderRoll() {
     ctx.fillStyle = '#bcd4f5';
     if (nw > 66) ctx.fillText(entry?.asl_lex_code ?? '', x + 7, 64);
     ctx.fillStyle = '#ff9d4c';
-    ctx.fillRect(x + 2, 122 - (n.velocity / 127) * 34, Math.max(2, nw - 6), (n.velocity / 127) * 34);
+    ctx.fillRect(x + 2, 120 - (n.velocity / 127) * 34, Math.max(2, nw - 6), (n.velocity / 127) * 34);
   }
 
   const drawCC = (cc, color, yBase, height) => {
@@ -574,8 +580,10 @@ function renderRoll() {
     });
     ctx.stroke();
   };
-  drawCC(11, '#3fd0c9', 166, 34);
-  drawCC(21, '#b088ff', 206, 32);
+  drawCC(11, '#3fd0c9', 160, 34);
+  drawCC(20, '#5ad1ff', 200, 32);
+  drawCC(21, '#b088ff', 200, 32);
+  drawCC(23, '#ff6fa5', 240, 32);
 
   const px = xOf(currentTick);
   ctx.strokeStyle = '#ff9d4c';
@@ -706,8 +714,10 @@ async function boot() {
         $('src-b').textContent = 'idle';
       }
       $('speed-b').textContent = Math.round(cc11);
+      $('cc20-b').textContent = Math.round(sampleCC(20, currentTick));
       $('brow-a').textContent = '64';
       $('brow-b').textContent = Math.round(sampleCC(21, currentTick));
+      $('cc23-b').textContent = Math.round(sampleCC(23, currentTick, 0));
       $('scrub').value = Math.round((currentTick / totalTicks) * 1000);
       $('clock').textContent = `${(currentTick / score.ppqn).toFixed(2)} / ${(totalTicks / score.ppqn).toFixed(2)} s`;
       renderRoll();

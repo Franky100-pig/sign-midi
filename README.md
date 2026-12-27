@@ -24,6 +24,9 @@ PYTHONPATH=src python3 scripts/demo_benchmark.py
 
 # 3. Visualize a .smid packet on a 3D signing avatar (zero build, no CDN)
 python3 -m http.server 8000   # then open http://127.0.0.1:8000/web/
+
+# 4. (Optional) Extract 52 ARKit facial markers from local sign videos into CH3 CC events
+python3 scripts/extract_face_blendshapes.py --self-test
 ```
 
 ## Public Datasets Used
@@ -40,4 +43,4 @@ python3 -m http.server 8000   # then open http://127.0.0.1:8000/web/
 
 - [`examples/you_go_where.smid`](./examples/you_go_where.smid) and [`examples/you_go_where.smid.json`](./examples/you_go_where.smid.json) — a sample `"IX-2 GO WHERE?"` packet in binary and JSON form.
 
-See [`AGENTS.md`](./AGENTS.md) for the milestone build plan, [`docs/SPEC.md`](./docs/SPEC.md) for the `.smid` binary specification, and [`docs/ESSAY_BRIDGE.md`](./docs/ESSAY_BRIDGE.md) for the architecture essay bridge.
+See [`AGENTS.md`](./AGENTS.md) for the milestone build plan, [`docs/SPEC.md`](./docs/SPEC.md) for the `.smid` binary specification, [`docs/AVATAR_MODEL_SELECTION.md`](./docs/AVATAR_MODEL_SELECTION.md) for the open-source avatar model selection and dual-channel architecture, and [`docs/ESSAY_BRIDGE.md`](./docs/ESSAY_BRIDGE.md) for the architecture essay bridge.
