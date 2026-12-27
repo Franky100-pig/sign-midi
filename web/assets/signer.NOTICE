@@ -1,0 +1,24 @@
+SignMIDI avatar asset — signer.glb
+==================================
+
+Source: nirholas/three.ws, workers/avatar-reconstruction/templates/parametric.glb
+  https://github.com/nirholas/three.ws
+  SHA-256: d646f6e9e4c15d81f96a6a04d8e2a548391530e948652669ac9e4adba138669b
+
+This single-file rigged humanoid combines:
+- MakeHuman base mesh, targets, skins, hair and clothes — CC0 1.0 Universal
+  (https://creativecommons.org/publicdomain/zero/1.0/), via the MakeHuman
+  community and MPFB2 (https://github.com/makehumancommunity/mpfb2).
+- Anny avatar construction / Mixamo-compatible rig tooling — Apache-2.0
+  (Copyright 2025 NAVER Corp., https://github.com/naver/anny). Full Apache
+  License 2.0 text is included in APACHE-2.0.txt.
+- ICT-FaceKit 52 ARKit blendshapes and 15 visemes — MIT
+  (https://github.com/ICT-VGL/ICT-FaceKit), see signer.LICENSE.txt.
+
+The asset contains 52 canonical `mixamorig:` bones (including full five-finger
+chains) and 306 morph targets on the Head mesh (52 ARKit + 15 visemes + identity
+and expression shapes), with JPEG textures and no glTF extensions.
+
+It is a template with neutral skin and no hair/clothing, provided for
+symbol-to-avatar research and demonstration. It is NOT a certified sign
+language interpreter.

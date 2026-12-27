@@ -17,8 +17,8 @@ let questionMode = true;
 let lastFrame = performance.now();
 let warpTables = new Map();
 
-const AVATAR_URL = './assets/xbot.glb';
-const AVATAR_IS_MIXAMO = true; // Xbot uses Mixamo bone names (mixamorig:...)
+const AVATAR_URL = './assets/signer.glb';
+const AVATAR_IS_MIXAMO = true; // signer.glb uses canonical Mixamo bone names (mixamorig:...)
 
 // Real ASL mocap clips (StudioGalt CC0), Mixamo skeleton
 const MOCAP = {
