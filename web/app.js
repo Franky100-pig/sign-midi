@@ -21,7 +21,7 @@ function setScore(next, byteSize = null) {
   score = next;
   const maxNote = Math.max(480, ...score.notes.map((n) => n.tick_on + n.duration));
   const maxCC = Math.max(0, ...score.controls.map((c) => c.tick));
-  totalTicks = Math.max(maxNote, maxCC) + 120;
+  totalTicks = Math.max(maxNote, maxCC) + 200;
   currentTick = 0;
   originalCC21 = score.controls.filter((c) => c.cc_number === 21).map((c) => c.value);
   questionMode = originalCC21.some((v) => v > 85);
@@ -60,8 +60,8 @@ async function rebuildPhrase() {
       note: n,
       startTick: n.tick_on,
       endTick: n.tick_on + n.duration,
-      uStart: gapBefore < 240 ? 0.22 : 0.10,
-      uEnd: gapAfter < 240 ? 0.78 : 0.90,
+      uStart: gapBefore < 240 ? 0.22 : (clipMap.get(gloss)?.source?.includes('mocap') ? 0.10 : 0.04),
+      uEnd: gapAfter < 240 ? 0.78 : (clipMap.get(gloss)?.source?.includes('mocap') ? 0.90 : 0.96),
     };
   });
   phraseSegments = segments;
