@@ -859,17 +859,50 @@ export function buildStudioAvatarInstance(accentHex = 0xff9d4c, showTrail = fals
       }
     }
 
-    mouthMesh.position.y = -0.050 - 0.002 * furrow;
-    mouthMesh.scale.set(0.022 - 0.003 * mouth, 0.0042 + 0.0075 * mouth, 0.006);
+    // Expressive mouth curve: gentle smile on pleasant/raise, narrowed earnest purse on Wh-furrow, aperture on CC23
+    const smile = Math.max(0, raise * 0.75 - furrow * 0.6);
+    const purse = Math.min(1, furrow * 0.7);
+    const halfW = 0.022 * (1 - 0.22 * purse - 0.12 * mouth);
+    for (let k = 0; k < 5; k++) {
+      const s = (k / 4) * 2 - 1; // -1 .. +1
+      const s2 = s * s;
+      const mx = s * halfW;
+      const cornerLift = 0.0068 * smile * s2 - 0.0042 * purse * s2;
+      const openDrop = -0.0045 * mouth * (1 - s2);
+      const my = -0.050 + cornerLift + openDrop - 0.002 * furrow;
+      const mz = 0.097 - 0.008 * s2 + 0.002 * purse;
+      mouthJoints[k].mesh.position.set(mx, my, mz);
+    }
+    for (let k = 0; k < 4; k++) {
+      const pA = mouthJoints[k].mesh.position, pB = mouthJoints[k + 1].mesh.position;
+      tmpDir.subVectors(pB, pA);
+      const len = tmpDir.length() || 1e-4;
+      const cyl = mouthSegs[k];
+      cyl.position.addVectors(pA, pB).multiplyScalar(0.5);
+      cyl.quaternion.setFromUnitVectors(upY, tmpDir.divideScalar(len));
+      const rMid = 0.5 * (mouthJoints[k].r + mouthJoints[k + 1].r);
+      cyl.scale.set(rMid, len, rMid);
+    }
+    oralCavity.visible = mouth > 0.08;
+    if (oralCavity.visible) {
+      oralCavity.position.set(0, -0.050 - 0.002 * mouth, 0.093);
+      oralCavity.scale.set(halfW * 0.78, 0.003 + 0.011 * mouth, 0.006);
+    }
   }
   updateFaceRig(null, 0, 0, 0);
 
-  // Optional 3D Dominant-Index Tapered Trajectory Ribbon (Stage B Expressive Legato)
-  // Uses a 6-sided 3D tubular mesh rather than gl.LINE_STRIP (which ANGLE clamps to 1px).
+  // Clean Minimalist Core-Stroke 3D Trajectory Ribbon:
+  // Avatar hands keep 100% of their natural micro-movements, while the drawn ribbon
+  // ONLY traces the denoised, core meaning-carrying stroke of each sign and fades out cleanly!
   let trailLine = null;
-  const trailHistory = [];
-  const MAX_TRAIL = 22;
+  let trailMat = null;
+  const rawStrokePts = [];
+  const MAX_TRAIL = 28;
   const TRAIL_SIDES = 6;
+  let smoothAnchor = null;
+  let currentStrokeId = null;
+  let trailOpacity = 0.0;
+
   if (showTrail) {
     const maxVerts = MAX_TRAIL * TRAIL_SIDES;
     const maxTris = (MAX_TRAIL - 1) * TRAIL_SIDES * 2;
