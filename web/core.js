@@ -752,13 +752,17 @@ export async function createAvatar(container, accent, loadLabel, options = {}) {
     applyBiomechanics(root, bone);
     const face = updateIdle(nowSec, dt);
     if (expression) {
+      const raise = expression.browRaise || 0;
+      const furrow = expression.browFurrow || 0;
+      const yaw = expression.headYaw || 0;
       if (headBone) {
-        headBone.rotation.x += expression.browFurrow * 0.06 - expression.browRaise * 0.04;
-        headBone.rotation.y += expression.headYaw;
+        headBone.rotation.x += furrow * 0.12 - raise * 0.08;
+        headBone.rotation.y += yaw * 1.35;
+        headBone.rotation.z += raise * 0.065;
       }
       if (neckBone) {
-        neckBone.rotation.x += expression.browFurrow * 0.03;
-        neckBone.rotation.y += expression.headYaw * 0.35;
+        neckBone.rotation.x += furrow * 0.05 - raise * 0.03;
+        neckBone.rotation.y += yaw * 0.45;
       }
     }
 
