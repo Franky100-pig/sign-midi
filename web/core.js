@@ -66,8 +66,60 @@ async function inflateZlib(bytes) {
   return new Uint8Array(await new Response(ds.readable).arrayBuffer());
 }
 
+export function encodeSMID(score) {
+  const payload = [];
+  const lex = score.lexicon ?? [];
+  for (let k = 0; k < lex.length; k++) {
+    const entry = lex[k];
+    const lid = (entry.lex_id ?? k) & 0xffff;
+    payload.push((lid >> 8) & 0xff, lid & 0xff);
+    writeStr(payload, entry.asl_lex_code ?? 'CUSTOM');
+    writeStr(payload, entry.gloss ?? 'SIGN');
+  }
+
+  const notes = [...(score.notes ?? [])].sort((a, b) => (a.tick_on - b.tick_on) || ((a.channel ?? 0) - (b.channel ?? 0)));
+  writeVLQ(payload, notes.length);
+  let prevTick = 0;
+  for (const n of notes) {
+    writeVLQ(payload, Math.max(0, n.tick_on - prevTick));
+    prevTick = n.tick_on;
+    writeVLQ(payload, n.duration);
+    const chAndType = (((n.channel ?? 0) & 0x01) << 7) | ((n.sign_type ?? 0) & 0x7f);
+    const lid = (n.lex_id ?? 0) & 0xffff;
+    const fingersAndFlex = (((n.selected_fingers ?? 2) & 0x1f) << 3) | ((n.flexion ?? 0) & 0x07);
+    const locByte = (((n.major_location ?? 4) & 0x07) << 5) | ((n.minor_location ?? 0) & 0x1f);
+    payload.push(
+      chAndType,
+      (lid >> 8) & 0xff,
+      lid & 0xff,
+      fingersAndFlex,
+      locByte,
+      (n.movement_type ?? 1) & 0xff,
+      (n.velocity ?? 64) & 0x7f,
+      (n.attack_pct ?? 30) & 0xff,
+      (n.hold_pct ?? 20) & 0xff
+    );
+  }
+
+  const controls = [...(score.controls ?? [])].sort((a, b) => (a.tick - b.tick) || (a.cc_number - b.cc_number));
+  writeVLQ(payload, controls.length);
+  let prevCC = 0;
+  for (const c of controls) {
+    writeVLQ(payload, Math.max(0, c.tick - prevCC));
+    prevCC = c.tick;
+    payload.push(c.cc_number & 0x7f, c.value & 0x7f);
+  }
+
+  const ppqn = score.ppqn ?? 480;
+  const nLex = lex.length;
+  const out = new Uint8Array(10 + payload.length);
+  out.set([0x53, 0x4d, 0x49, 0x44, 1, 0, (ppqn >> 8) & 0xff, ppqn & 0xff, (nLex >> 8) & 0xff, nLex & 0xff], 0);
+  out.set(payload, 10);
+  return out;
+}
+
 export async function parseSMID(buffer) {
-  const u8 = new Uint8Array(buffer);
+  const u8 = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
   if (u8.length < 10 || String.fromCharCode(...u8.slice(0, 4)) !== 'SMID') {
     throw new Error('Not a .smid file (missing SMID magic)');
   }
