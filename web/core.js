@@ -139,7 +139,9 @@ export async function parseSMID(buffer) {
   };
   const lexicon = [];
   for (let k = 0; k < nLex; k++) {
-    lexicon.push({ lex_id: k, asl_lex_code: text(readVLQ(payload, p)), gloss: text(readVLQ(payload, p)) });
+    const lexId = (payload[p.i] << 8) | payload[p.i + 1];
+    p.i += 2;
+    lexicon.push({ lex_id: lexId, asl_lex_code: text(readVLQ(payload, p)), gloss: text(readVLQ(payload, p)) });
   }
   const notes = [];
   const nNotes = readVLQ(payload, p);
@@ -293,9 +295,6 @@ function makePoseRig(info) {
   return { root, nodes, names: [...info.keys()] };
 }
 
-// Direct track interpolants: never go through AnimationMixer / PropertyMixer.
-// PropertyMixer's dirty cache skips writing when adjacent keyframes are equal
-// (static hold plateau), which would leave a reset bone stuck in T-pose.
 function interpolantsFor(clip, resolveBone) {
   const list = [];
   for (const track of clip.tracks) {
@@ -338,8 +337,6 @@ export function bakePhraseClip(segments, { durationSec, ppqn, sampleRate = 60, p
 
   const startPoses = segments.map((s) => s.clip ? sample(s.clip, s.uStart) : restValues);
   const endPoses = segments.map((s) => s.clip ? sample(s.clip, s.uEnd) : restValues);
-  // Smoothly return 85% toward the opening signing stance over the tail so loop wrap is seamless
-  // (never slerp toward restValues, which is horizontal T-pose!).
   const relaxedPose = endPoses[endPoses.length - 1].map((qEnd, i) => qEnd.clone().slerp(startPoses[0][i], 0.85));
 
   const count = Math.max(1, Math.ceil(durationSec * sampleRate));
@@ -395,9 +392,6 @@ export function bakePhraseClip(segments, { durationSec, ppqn, sampleRate = 60, p
   return new THREE.AnimationClip(name, durationSec, tracks);
 }
 
-// Authentic 2-handed symmetrical ASL GO (SignType=2): sample the dominant-hand
-// forward stroke from YOU.glb over u=[0.18..0.72] and mirror mixamorigRight*
-// arm/hand quaternions onto mixamorigLeft* via (x, -y, -z, w) across the YZ plane.
 async function buildSymmetricalGO() {
   const gltf = await loader.loadAsync(MOCAP.YOU);
   if (!mixamoRestInfo) mixamoRestInfo = restInfo(gltf.scene);
@@ -491,16 +485,15 @@ export async function getClipForGloss(gloss) {
       }
     }
     const word = key.toLowerCase().replace(/[^a-z]/g, '') || 'hello';
-    const { clip, signed, spelled } = compileUtterance(word);
+    const { clip, signed, spelled } = compileUtterance(word, { signs: lexicalLookup });
     const parsed = THREE.AnimationClip.parse(clip);
     if (AVATAR_IS_MIXAMO) {
       for (const track of parsed.tracks) {
         if (!track.name.startsWith('mixamorig')) track.name = 'mixamorig' + track.name;
       }
     }
-    // compileUtterance already emits canonical Mixamo rest-space quaternions!
     addCompiledTorsoMotion(parsed);
-    const source = signed.length ? 'Anatomical compiler' : `Fingerspell ${spelled.join('-')}`;
+    const source = signed.length ? 'Anatomical ASL template' : `Fingerspell ${spelled.join('-')}`;
     return { clip: parsed, source };
   })();
   clipCache.set(key, promise);
