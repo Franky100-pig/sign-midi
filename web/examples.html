@@ -173,3 +173,74 @@
 
     <!-- Right Column: Meaning <-> 9-Byte Symbolic Anatomy Inspector -->
     <section class="card">
+      <div class="card-head">Meaning ↔ SignMIDI Byte Anatomy <span class="tag" id="inspected-tag">Note #1</span></div>
+      <div class="inspector-body">
+        <div class="meaning-box">
+          <h2>
+            <span id="ins-title">HELLO — Hello / Hi</span>
+            <span class="zh" id="ins-zh">你好 · 问候</span>
+          </h2>
+          <div class="choreo" id="ins-choreo"></div>
+        </div>
+
+        <div class="insight-box" id="ins-insight"></div>
+
+        <div class="byte-strip">
+          <span class="lbl">9-Byte SignNote Hex:</span>
+          <span id="ins-hex">00 00 00 FA 02 01 54 1E 1A</span>
+        </div>
+
+        <div class="anat-grid">
+          <div class="anat-cell" style="grid-column: span 2;">
+            <div class="k">Selected Fingers (5-Bit Mask) &amp; Flexion</div>
+            <div class="v" id="anat-handshape">All 5 Digits · Flat / Adducted</div>
+            <div class="finger-viz" id="finger-viz"></div>
+            <div class="s" id="anat-handshape-code">mask = 31 (0b11111) · flexion = 2 (FLAT)</div>
+          </div>
+
+          <div class="anat-cell">
+            <div class="k">Hand Coordination</div>
+            <div class="v" id="anat-signtype">One-Handed</div>
+            <div class="s" id="anat-signtype-code">sign_type = 0</div>
+          </div>
+
+          <div class="anat-cell">
+            <div class="k">Body Anchor Location</div>
+            <div class="v" id="anat-location">Head / Temple</div>
+            <div class="s" id="anat-location-code">major_location = 0</div>
+          </div>
+
+          <div class="anat-cell">
+            <div class="k">Wrist Path Trajectory</div>
+            <div class="v" id="anat-movement">Straight Stroke</div>
+            <div class="s" id="anat-movement-code">movement_type = 1</div>
+          </div>
+
+          <div class="anat-cell">
+            <div class="k">CH2 Kinematics Groove</div>
+            <div class="v" id="anat-dynamics">Crisp Salute</div>
+            <div class="s" id="anat-dynamics-code">vel=84 · atk=30% · hold=26%</div>
+          </div>
+
+          <div class="anat-cell" style="grid-column: span 2;">
+            <div class="k">CH3 Non-Manual Facial Grammar (Brows / Head / Mouth)</div>
+            <div class="v" id="anat-nmf">Pleasant Greeting Brow Lift</div>
+            <div class="s" id="anat-nmf-code">CC20 peak = 84 · CC21 = 64 · CC22 = 64</div>
+          </div>
+        </div>
+
+        <div class="cta-col">
+          <button id="open-studio" class="primary" style="padding: 9px 12px; font-size: 12.5px;">Compare Linear vs. Expressive in A/B Studio →</button>
+          <div class="cta-row">
+            <button id="open-lab">Tweak Note in Symbol Lab →</button>
+            <button id="dl-smid">Download .smid</button>
+            <button id="dl-json">Download .json</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="./examples.js"></script>
+</body>
+</html>
