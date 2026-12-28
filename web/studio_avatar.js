@@ -922,42 +922,111 @@ export function buildStudioAvatarInstance(accentHex = 0xff9d4c, showTrail = fals
     }
     geom.setIndex(new THREE.BufferAttribute(idxBuf, 1));
     geom.setDrawRange(0, 0);
-    trailLine = new THREE.Mesh(
-      geom,
-      new THREE.MeshBasicMaterial({
-        vertexColors: true,
-        transparent: true,
-        opacity: 0.84,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      })
-    );
+    trailMat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    trailLine = new THREE.Mesh(geom, trailMat);
     trailLine.frustumCulled = false;
   }
 
-  const updateTrail = (reset = false) => {
-    if (!trailLine) return;
+  const updateTrail = (opts = false) => {
+    if (!trailLine || !trailMat) return;
+    const isObj = typeof opts === 'object' && opts !== null;
+    const reset = isObj ? Boolean(opts.reset) : Boolean(opts);
+    const active = isObj ? (opts.active ?? true) : true;
+    const strokeId = isObj ? (opts.strokeId ?? 'default') : 'default';
+    const isCircle = isObj ? Boolean(opts.isCircle) : false;
+    const dt = isObj ? (opts.dt ?? 1 / 60) : 1 / 60;
+
     if (reset) {
-      trailHistory.length = 0;
+      rawStrokePts.length = 0;
+      smoothAnchor = null;
+      currentStrokeId = null;
+      trailOpacity = 0.0;
+      trailMat.opacity = 0.0;
       trailLine.geometry.setDrawRange(0, 0);
       return;
     }
-    const j2 = bonesByShort.get('RightHandIndex2');
-    const j3 = bonesByShort.get('RightHandIndex3');
-    if (!j2 || !j3) return;
-    root.updateMatrixWorld(true);
-    const p2 = j2.getWorldPosition(new THREE.Vector3());
-    const p3 = j3.getWorldPosition(new THREE.Vector3());
-    const tip = p3.clone().addScaledVector(p3.clone().sub(p2), 0.85);
-    if (trailHistory.length > 0 && tip.distanceToSquared(trailHistory[trailHistory.length - 1]) < 1e-7) {
-      // Keep steady ring history without collapsing tangents
+
+    if (!active) {
+      // Outside the core meaning stroke: hold the clean brushstroke in space and gently fade it out!
+      trailOpacity = Math.max(0, trailOpacity - dt * 2.4);
+      trailMat.opacity = trailOpacity;
+      if (trailOpacity <= 0.01) {
+        rawStrokePts.length = 0;
+        smoothAnchor = null;
+        trailLine.geometry.setDrawRange(0, 0);
+      }
+      return;
     }
-    trailHistory.push(tip);
-    if (trailHistory.length > MAX_TRAIL) trailHistory.shift();
-    const nPts = trailHistory.length;
+
+    // Starting a brand-new word's core meaning stroke -> clear previous word's stroke cleanly!
+    if (strokeId !== currentStrokeId) {
+      rawStrokePts.length = 0;
+      smoothAnchor = null;
+      currentStrokeId = strokeId;
+      trailLine.geometry.setDrawRange(0, 0);
+    }
+
+    const handB = bonesByShort.get('RightHand');
+    const idx1 = bonesByShort.get('RightHandIndex1');
+    const idx2 = bonesByShort.get('RightHandIndex2');
+    if (!handB || !idx1 || !idx2) return;
+    root.updateMatrixWorld(true);
+
+    // Track the stable semantic palm/knuckle center rather than twitchy distal fingertips!
+    const pHand = handB.getWorldPosition(new THREE.Vector3());
+    const pIdx2 = idx2.getWorldPosition(new THREE.Vector3());
+    const targetPt = pHand.multiplyScalar(0.38).addScaledVector(pIdx2, 0.62);
+
+    // Strong spatial low-pass filter so minor hand tremors/wobbles never clutter the line
+    if (!smoothAnchor) {
+      smoothAnchor = targetPt.clone();
+      rawStrokePts.push(smoothAnchor.clone());
+    } else {
+      const fAlpha = 1 - Math.exp(-5.8 * dt);
+      smoothAnchor.lerp(targetPt, fAlpha);
+      const lastPt = rawStrokePts[rawStrokePts.length - 1];
+      if (!lastPt || smoothAnchor.distanceTo(lastPt) >= 0.0085) {
+        rawStrokePts.push(smoothAnchor.clone());
+        if (rawStrokePts.length > MAX_TRAIL) rawStrokePts.shift();
+      }
+    }
+
+    const nPts = rawStrokePts.length;
     if (nPts < 2) {
       trailLine.geometry.setDrawRange(0, 0);
       return;
+    }
+
+    // Suppress tiny in-place hand wobbles (< 3.2 cm net vector, unless tracing a circular chest sign)
+    const netSpan = rawStrokePts[0].distanceTo(rawStrokePts[nPts - 1]);
+    let arcLen = 0;
+    for (let i = 1; i < nPts; i++) arcLen += rawStrokePts[i].distanceTo(rawStrokePts[i - 1]);
+    const meaningful = isCircle ? arcLen >= 0.075 : netSpan >= 0.032;
+    if (!meaningful) {
+      trailLine.geometry.setDrawRange(0, 0);
+      return;
+    }
+
+    trailOpacity = 0.86;
+    trailMat.opacity = trailOpacity;
+
+    // Apply 2 passes of 3-point curve smoothing on interior points for razor-clean calligraphic lines
+    let cleanPts = rawStrokePts;
+    for (let pass = 0; pass < 2; pass++) {
+      const prev = cleanPts;
+      cleanPts = prev.map((p, i) => {
+        if (i === 0 || i === nPts - 1) return p;
+        return new THREE.Vector3()
+          .addScaledVector(prev[i - 1], 0.25)
+          .addScaledVector(p, 0.50)
+          .addScaledVector(prev[i + 1], 0.25);
+      });
     }
 
     const posAttr = trailLine.geometry.attributes.position;
