@@ -1,4 +1,4 @@
-import { THREE, MOCAP, parseSMID, getClipForGloss, createAvatar, bakePhraseClip } from './core.js';
+import { THREE, MOCAP, parseSMID, getClipForGloss, createAvatar, bakePhraseClip, coreStrokeState } from './core.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -6,7 +6,7 @@ let score = null;
 let totalTicks = 1200;
 let currentTick = 0;
 let playing = true;
-let playbackRate = 1;
+let playbackRate = 0.62;
 let originalCC21 = null;
 let questionMode = true;
 let lastFrame = performance.now();
