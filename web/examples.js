@@ -1,0 +1,170 @@
+// Worked Examples Controller: connects 24 common ASL words & 7 complete sentences
+// to the seamless Studio-Clay SkinnedMesh interpreter, 9-byte inspector, and A/B Studio.
+
+import { encodeSMID, getClipForGloss, createAvatar, bakePhraseClip, coreStrokeState } from './core.js';
+import { WORKED_WORDS, WORKED_SENTENCES, WORD_PROFILES } from './examples_catalog.js';
+
+const $ = (id) => document.getElementById(id);
+
+const SIGN_TYPE_LABELS = [
+  'One-Handed (Dominant)',
+  'Two-Handed Alternating',
+  'Two-Handed Symmetrical',
+  '2H Asymmetrical (Same Shape)',
+  '2H Asymmetrical (Base + Active)',
+];
+const FLEXION_LABELS = [
+  'Fully Open / Extended',
+  'Bent / Hooked Knuckles',
+  'Flat / Adducted Together',
+  'Curved / Claw Arch',
+  'Closed Fist / Pinched',
+  'Crossed Digits',
+  'Stacked Digits',
+  'Other Flexion',
+];
+const LOCATION_LABELS = [
+  'Head / Face / Forehead',
+  'Trunk / Chest / Heart',
+  'Non-Dominant Arm',
+  'Non-Dominant Base Hand',
+  'Neutral Space (Chest-Front)',
+  'Other Anchor',
+];
+const MOVEMENT_LABELS = [
+  'Static Postural Hold',
+  'Straight Linear Stroke',
+  'Curved Arc Sweep',
+  'Circular Rub / Loop',
+  'Back-and-Forth Oscillation',
+  'Zigzag Path',
+  'Internal Wrist / Finger Twist',
+  'Other Trajectory',
+];
+const FINGER_DEFS = [
+  { bit: 1, short: 'Thumb' },
+  { bit: 2, short: 'Index' },
+  { bit: 4, short: 'Mid' },
+  { bit: 8, short: 'Ring' },
+  { bit: 16, short: 'Pinky' },
+];
+
+let mode = 'words'; // 'words' | 'sentences'
+let activeCategory = 'All';
+let activeItem = WORKED_WORDS[0];
+let inspectedNoteIdx = 0;
+let nmfEnabled = true;
+let playing = true;
+let playbackRate = 0.85;
+
+let avatar = null;
+let phraseClip = null;
+let phraseSegments = [];
+let warpTables = new Map();
+let totalTicks = 600;
+let currentTick = 0;
+let bakeGen = 0;
+
+// Precompute exact binary .smid byte size for every catalog entry
+for (const item of [...WORKED_WORDS, ...WORKED_SENTENCES]) {
+  item.smidBytes = encodeSMID(item.score);
+  item.byteLen = item.smidBytes.byteLength;
+}
+
+const CATEGORIES = ['All', ...new Set(WORKED_WORDS.map((w) => w.category))];
+
+function sampleCC(score, ccNumber, tick, neutral = 64) {
+  const pts = score.controls
+    .filter((c) => c.cc_number === ccNumber)
+    .sort((a, b) => a.tick - b.tick);
+  if (!pts.length) return neutral;
+  if (tick <= pts[0].tick) return pts[0].value;
+  for (let i = 1; i < pts.length; i++) {
+    if (tick <= pts[i].tick) {
+      const span = pts[i].tick - pts[i - 1].tick || 1;
+      const t = (tick - pts[i - 1].tick) / span;
+      return pts[i - 1].value + (pts[i].value - pts[i - 1].value) * t;
+    }
+  }
+  return pts[pts.length - 1].value;
+}
+
+function buildWarpTables(score) {
+  warpTables = new Map();
+  for (const note of score.notes) {
+    const steps = 40;
+    const cum = [0];
+    for (let s = 1; s <= steps; s++) {
+      const t = note.tick_on + (note.duration * s) / steps;
+      const speed = 0.42 + Math.pow(sampleCC(score, 11, t) / 127, 1.2) * 1.25;
+      cum.push(cum[s - 1] + speed);
+    }
+    const sum = cum[steps] || 1;
+    warpTables.set(note, cum.map((v) => v / sum));
+  }
+}
+
+function warpedPhase(note, p) {
+  const table = warpTables.get(note);
+  if (!table) return p;
+  const target = Math.max(0, Math.min(1, p));
+  let k = 0;
+  while (k < table.length - 2 && table[k + 1] < target) k++;
+  const a = table[k], b = table[k + 1] ?? 1;
+  const frac = b > a ? (target - a) / (b - a) : 0;
+  return Math.max(0, Math.min(1, (k + frac) / (table.length - 1)));
+}
+
+function formatNoteHex(note) {
+  const chType = (((note.channel ?? 0) & 1) << 7) | (note.sign_type & 0x7f);
+  const lid = note.lex_id & 0xffff;
+  const ff = ((note.selected_fingers & 0x1f) << 3) | (note.flexion & 0x07);
+  const loc = ((note.major_location & 0x07) << 5) | ((note.minor_location ?? 0) & 0x1f);
+  const bytes = [
+    chType,
+    (lid >> 8) & 0xff,
+    lid & 0xff,
+    ff,
+    loc,
+    note.movement_type & 0xff,
+    note.velocity & 0x7f,
+    note.attack_pct & 0xff,
+    note.hold_pct & 0xff,
+  ];
+  return bytes.map((b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
+}
+
+function fingerSummaryText(mask) {
+  if (mask === 31) return 'All 5 Digits (Thumb–Pinky)';
+  if (mask === 30) return '4 Fingers (Index–Pinky)';
+  if (mask === 0) return 'No Extended Digits (Fist)';
+  const names = FINGER_DEFS.filter((f) => (mask & f.bit) !== 0).map((f) => f.short);
+  return names.join(' + ');
+}
+
+function describeNMF(score, note) {
+  const mid = note.tick_on + note.duration * 0.5;
+  const end = note.tick_on + note.duration;
+  const c20 = Math.round(Math.max(sampleCC(score, 20, mid), sampleCC(score, 20, end * 0.85)));
+  const c21 = Math.round(Math.max(sampleCC(score, 21, mid), sampleCC(score, 21, end * 0.85)));
+  const c22Min = Math.min(...score.controls.filter((c) => c.cc_number === 22 && c.tick >= note.tick_on && c.tick <= end).map((c) => c.value), 64);
+  const c22Max = Math.max(...score.controls.filter((c) => c.cc_number === 22 && c.tick >= note.tick_on && c.tick <= end).map((c) => c.value), 64);
+  const hasShake = (c22Max - c22Min) >= 20;
+
+  let label = 'Neutral Relaxed Face';
+  if (c21 >= 90 && hasShake) label = 'Wh-Question Furrow + Subtle Head Turn';
+  else if (c21 >= 90) label = 'Wh-Question Brow Furrow (Grammatical Marker)';
+  else if (c20 >= 95) label = 'Yes/No Question Brow Raise (Polar Marker)';
+  else if (hasShake) label = 'Negation Side-to-Side Headshake (CC22)';
+  else if (c21 >= 78) label = 'Apologetic / Concerned Brow Knit';
+  else if (c20 >= 76) label = 'Warm / Friendly Brow Lift';
+
+  return {
+    label,
+    code: `CC20=${c20} · CC21=${c21} · CC22=${hasShake ? `${c22Min}↔${c22Max}` : '64'}`,
+    c20,
+    c21,
+    c22: hasShake ? c22Min : 64,
+  };
+}
+
