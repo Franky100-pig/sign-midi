@@ -20,6 +20,10 @@
     h1 span { color: var(--blue); }
     .sub { color: var(--muted); font-size: 12px; }
     .spacer { flex: 1; }
+    nav { display: flex; gap: 6px; flex-wrap: wrap; }
+    nav a { padding: 6px 11px; border-radius: 7px; border: 1px solid var(--border); background: var(--panel-2); font-size: 12px; color: var(--text); text-decoration: none; }
+    nav a:hover { border-color: var(--blue); }
+    nav a.active { border-color: var(--blue); color: var(--blue); font-weight: 600; }
     .badges { display: flex; gap: 8px; flex-wrap: wrap; }
     .badge { border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; background: var(--panel-2); font-size: 12px; }
     .badge b { color: var(--orange); font-variant-numeric: tabular-nums; }
@@ -67,6 +71,12 @@
       <div class="sub">Seamless Studio-Clay SkinnedMesh interpreter (LBS sweater &amp; hands + 3D NMF brow/gaze rig) driven by CC0 ASL mocap &amp; SignMIDI CH3</div>
     </div>
     <div class="spacer"></div>
+    <nav>
+      <a href="./index.html" class="active">Studio (A/B + Piano Roll)</a>
+      <a href="./examples.html">Worked Examples</a>
+      <a href="./symbols.html">Symbol Lab</a>
+      <a href="https://github.com/Franky100-pig/sign-midi/blob/main/docs/SYMBOL_DICTIONARY.md" target="_blank">Dictionary ↗</a>
+    </nav>
     <div class="badges">
       <div class="badge">MP4 video <b>~2.4 MB</b></div>
       <div class="badge">3D landmarks <b>~82 KB</b></div>
