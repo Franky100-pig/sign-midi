@@ -1,4 +1,4 @@
-import { THREE, loader, AVATAR_URL, AVATAR_IS_MIXAMO, MOCAP, parseSMID, getClipForGloss, createAvatar, bakePhraseClip } from './core.js';
+import { THREE, MOCAP, parseSMID, getClipForGloss, createAvatar, bakePhraseClip } from './core.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -279,10 +279,9 @@ function activeNote(tick) {
 }
 
 async function boot() {
-  const avatarGltf = await loader.loadAsync(AVATAR_URL);
   const [avatarA, avatarB] = await Promise.all([
-    createAvatar($('stage-a'), 0x3fd0c9, 'load-a', avatarGltf),
-    createAvatar($('stage-b'), 0xff9d4c, 'load-b', avatarGltf),
+    createAvatar($('stage-a'), 0x3fd0c9, 'load-a'),
+    createAvatar($('stage-b'), 0xff9d4c, 'load-b'),
   ]);
   const candidates = [
     './examples/you_go_where.smid',

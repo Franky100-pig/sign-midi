@@ -1,6 +1,6 @@
 // SignMIDI Standard Symbol Lab — click a symbol, see the exact body motion,
 // and compose a real .smid.json note from the standard enumerations.
-import { THREE, loader, AVATAR_URL, MOCAP, getClipForGloss, createAvatar } from './core.js';
+import { THREE, MOCAP, getClipForGloss, createAvatar } from './core.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -441,8 +441,7 @@ function applyPhonemePose(bone, time) {
 // Boot & frame loop
 // ---------------------------------------------------------------------------
 async function boot() {
-  const avatarGltf = await loader.loadAsync(AVATAR_URL);
-  avatar = await createAvatar($('stage'), 0x4c9aff, 'load', avatarGltf);
+  avatar = await createAvatar($('stage'), 0x4c9aff, 'load');
   const params = new URLSearchParams(location.search);
   const cat = CATALOG[params.get('cat')] ? params.get('cat') : 'Handshape';
   const idx = Number(params.get('sym'));
@@ -485,8 +484,8 @@ async function boot() {
       }
     } else {
       avatar.camera.fov = 34;
-      avatar.camera.position.set(0, 1.35, 2.95);
-      avatar.camera.lookAt(0, 1.10, 0);
+      avatar.camera.position.set(0, 1.45, 2.06);
+      avatar.camera.lookAt(0, 1.37, 0.04);
     }
     avatar.camera.updateProjectionMatrix();
     requestAnimationFrame(frame);

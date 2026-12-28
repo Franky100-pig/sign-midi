@@ -17,10 +17,10 @@ An HTTP server is required (ES modules + `fetch` do not work over `file://`). Al
 
 ## Dual-channel architecture
 
-One single-file character (`assets/signer.glb`, 52 `mixamorig:` bones + 52 ARKit blendshapes on `Head`) is driven by two parallel channels per frame:
+A seamless Studio-Clay `SkinnedMesh` interpreter (`studio_avatar.js`, built from an implicit SDF surface on the canonical 52-bone Mixamo rest skeleton — no `signer.glb` download) is driven by two parallel channels per frame:
 
-- **Channel A — `Bone.quaternion`**: real CC0 ASL mocap (rest-pose retargeted from Mixamo T-pose to the CC0 A-pose rig) or anatomical compiler / fingerspelling fallback, plus `CC11` groove time warp, forearm twist sharing (50% wrist → forearm), shoulder/spine coupling, CC22 head yaw, and 100–150 ms cross-word SLERP co-articulation.
-- **Channel B — `SkinnedMesh.morphTargetInfluences`**: `CC20` brow raise, `CC21` brow furrow, `CC23` mouth open, plus 150 ms random blink every 3–5 s and subtle breathing on `Spine2`.
+- **Channel A — `Bone.quaternion`**: real CC0 ASL mocap (rest-pose retargeted from Mixamo T-pose to the A-pose rig) or anatomical compiler / fingerspelling fallback, plus `CC11` groove time warp, forearm twist sharing (50% wrist → forearm), shoulder/spine coupling, CC22 head yaw, and continuous legato SLERP co-articulation.
+- **Channel B — `studio.updateFaceRig()`**: `CC20` brow raise, `CC21` brow furrow, `CC23` mouth open, plus 150 ms random blink every 3–5 s, hand-following eye gaze with micro-saccades, and a hand motion trail (`studio.trailLine`).
 
 Side-by-side A/B playback compares **Gen-1 baseline** (constant tempo, neutral face) vs **SignMIDI expressive** (CC11 groove + ARKit non-manual markers). The DAW Piano Roll shows note blocks, velocity stalks, CC11, CC20/CC21, and CC23 automation lanes. `?tick=<t>` pauses at a specific tick for deterministic screenshots.
 
