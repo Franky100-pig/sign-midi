@@ -225,24 +225,45 @@ function makePoseRig(info) {
   return { root, nodes, names: [...info.keys()] };
 }
 
+// Direct track interpolants: never go through AnimationMixer / PropertyMixer.
+// PropertyMixer's dirty cache skips writing when adjacent keyframes are equal
+// (static hold plateau), which would leave a reset bone in T-pose.
+function interpolantsFor(clip, resolveBone) {
+  const list = [];
+  for (const track of clip.tracks) {
+    if (!track.name.endsWith('.quaternion')) continue;
+    const name = THREE.PropertyBinding.sanitizeNodeName(track.name.slice(0, -'.quaternion'.length));
+    const obj = resolveBone(name);
+    if (obj) list.push({ obj, interp: track.createInterpolant() });
+  }
+  return list;
+}
+
+function applyInterpolants(list, t) {
+  for (const { obj, interp } of list) {
+    const v = interp.evaluate(t);
+    obj.quaternion.set(v[0], v[1], v[2], v[3]);
+  }
+}
+
 export function bakePhraseClip(segments, { durationSec, ppqn, sampleRate = 60, phaseFn = (_, p) => p, name = 'phrase' }) {
   const info = dstRestInfo;
   if (!info.size || !segments.length) return null;
   const rig = makePoseRig(info);
   const names = rig.names;
-  const mixer = new THREE.AnimationMixer(rig.root);
   const restValues = names.map((n) => info.get(n).restLocal.clone());
+  const interpCache = new Map();
   const q = new THREE.Quaternion();
 
   function sample(clip, u) {
     for (let i = 0; i < names.length; i++) rig.nodes.get(names[i]).quaternion.copy(restValues[i]);
     if (clip) {
-      mixer.stopAllAction();
-      const action = mixer.clipAction(clip);
-      action.setLoop(THREE.LoopOnce, 1);
-      action.clampWhenFinished = true;
-      action.play();
-      mixer.setTime(Math.max(0, Math.min(clip.duration - 0.0001, u * clip.duration)));
+      let list = interpCache.get(clip.uuid);
+      if (!list) {
+        list = interpolantsFor(clip, (n) => rig.nodes.get(n));
+        interpCache.set(clip.uuid, list);
+      }
+      applyInterpolants(list, Math.max(0, Math.min(clip.duration - 0.0001, u * clip.duration)));
     }
     return names.map((n) => rig.nodes.get(n).quaternion.clone());
   }
@@ -256,6 +277,7 @@ export function bakePhraseClip(segments, { durationSec, ppqn, sampleRate = 60, p
   const valuesByName = new Map(names.map((n) => [n, new Float32Array((count + 1) * 4)]));
   const tailStart = segments[segments.length - 1].endTick;
   const tailSec = 0.4 * ppqn;
+  const prevQuats = names.map(() => new THREE.Quaternion());
 
   for (let k = 0; k <= count; k++) {
     const t = Math.min(durationSec, k / sampleRate);
@@ -290,6 +312,9 @@ export function bakePhraseClip(segments, { durationSec, ppqn, sampleRate = 60, p
     for (let i = 0; i < names.length; i++) {
       const arr = valuesByName.get(names[i]);
       q.copy(pose[i]);
+      // Enforce quaternion hemisphere continuity between adjacent frames.
+      if (k > 0 && q.dot(prevQuats[i]) < 0) q.set(-q.x, -q.y, -q.z, -q.w);
+      prevQuats[i].copy(q);
       arr[k * 4] = q.x;
       arr[k * 4 + 1] = q.y;
       arr[k * 4 + 2] = q.z;
@@ -301,12 +326,76 @@ export function bakePhraseClip(segments, { durationSec, ppqn, sampleRate = 60, p
   return new THREE.AnimationClip(name, durationSec, tracks);
 }
 
+// Authentic 2-handed symmetrical ASL GO (SignType=2): sample the dominant-hand
+// forward stroke from YOU.glb over u=[0.18..0.72] and mirror mixamorigRight*
+// arm/hand quaternions onto mixamorigLeft* via (x, -y, -z, w) — the YZ-plane
+// reflection in Mixamo space — so both hands travel forward together.
+async function buildSymmetricalGO() {
+  const gltf = await loader.loadAsync(MOCAP.YOU);
+  if (!mixamoRestInfo) mixamoRestInfo = restInfo(gltf.scene);
+  const raw = gltf.animations?.[0];
+  if (!raw) throw new Error('YOU.glb has no animation');
+  const tracks = raw.tracks.filter(
+    (t) => t.name.endsWith('.quaternion') && !t.name.startsWith('Locator_Root')
+  );
+  const src = new THREE.AnimationClip('go-src', raw.duration, tracks);
+  retargetQuaternions(src, mixamoRestInfo, dstRestInfo);
+  src.duration = activeDuration(src);
+
+  const info = dstRestInfo;
+  const rig = makePoseRig(info);
+  const names = rig.names;
+  const restValues = names.map((n) => info.get(n).restLocal.clone());
+  const interpolants = interpolantsFor(src, (n) => rig.nodes.get(n));
+  const frames = 24;
+  const uStart = 0.18, uEnd = 0.72;
+  const valuesByName = new Map(names.map((n) => [n, new Float32Array((frames + 1) * 4)]));
+  const prevQuats = names.map(() => new THREE.Quaternion());
+  const q = new THREE.Quaternion();
+  const times = new Float32Array(frames + 1);
+
+  for (let k = 0; k <= frames; k++) {
+    const p = k / frames;
+    times[k] = p;
+    const u = uStart + (uEnd - uStart) * p;
+    for (let i = 0; i < names.length; i++) rig.nodes.get(names[i]).quaternion.copy(restValues[i]);
+    applyInterpolants(interpolants, Math.max(0, Math.min(src.duration - 0.0001, u * src.duration)));
+
+    const sampled = new Map(names.map((n) => [n, rig.nodes.get(n).quaternion.clone()]));
+    for (const [name, qRight] of sampled) {
+      if (!/^mixamorigRight(Shoulder|Arm|ForeArm|Hand)/.test(name)) continue;
+      const leftName = name.replace('mixamorigRight', 'mixamorigLeft');
+      if (sampled.has(leftName)) {
+        const node = rig.nodes.get(leftName);
+        if (node) node.quaternion.set(qRight.x, -qRight.y, -qRight.z, qRight.w);
+      }
+    }
+
+    for (let i = 0; i < names.length; i++) {
+      const arr = valuesByName.get(names[i]);
+      q.copy(rig.nodes.get(names[i]).quaternion);
+      if (k > 0 && q.dot(prevQuats[i]) < 0) q.set(-q.x, -q.y, -q.z, -q.w);
+      prevQuats[i].copy(q);
+      arr[k * 4] = q.x;
+      arr[k * 4 + 1] = q.y;
+      arr[k * 4 + 2] = q.z;
+      arr[k * 4 + 3] = q.w;
+    }
+  }
+  const tracksOut = names.map((n) => new THREE.QuaternionKeyframeTrack(`${n}.quaternion`, times, valuesByName.get(n)));
+  return { clip: new THREE.AnimationClip('GO-symmetric', 1, tracksOut), source: 'CC0 mocap · 2-handed symmetrical' };
+}
+
 export async function getClipForGloss(gloss) {
   if (!gloss) return null;
   const key = String(gloss).toUpperCase().replace(/[^A-Z0-9_-]/g, '');
   if (clipCache.has(key)) return clipCache.get(key);
 
   const promise = (async () => {
+    if (key === 'GO') {
+      try { return await buildSymmetricalGO(); }
+      catch (err) { console.warn('Symmetrical GO build failed, falling back to compiler:', err); }
+    }
     if (MOCAP[key]) {
       try {
         const gltf = await loader.loadAsync(MOCAP[key]);
@@ -532,7 +621,7 @@ export async function createAvatar(container, accent, loadLabel, avatarGltf) {
     if (o.morphTargetDictionary && o.morphTargetInfluences) morphMeshes.push(o);
   });
   scene.add(root);
-  const mixer = new THREE.AnimationMixer(root);
+  const interpCache = new Map();
   const bone = (name) =>
     root.getObjectByName(`mixamorig${name}`) ||
     root.getObjectByName(`mixamorig:${name}`) ||
@@ -540,9 +629,6 @@ export async function createAvatar(container, accent, loadLabel, avatarGltf) {
   const headBone = bone('Head');
   const neckBone = bone('Neck');
   const spine2Bone = bone('Spine2');
-  const idleClip = gltf.animations?.find((a) => /idle|breath/i.test(a.name)) ?? gltf.animations?.[0];
-  const idleAction = idleClip ? mixer.clipAction(idleClip) : null;
-  if (idleAction) idleAction.play();
 
   function setMorph(name, value) {
     const v = Math.max(0, Math.min(1, value));
@@ -631,9 +717,7 @@ export async function createAvatar(container, accent, loadLabel, avatarGltf) {
   window.addEventListener('resize', resize);
   resize();
 
-  let activeClip = null;
   let activeKey = null;
-  let action = null;
   let lastPose = null;
   let fadeFrom = null;
   let fadeStart = -1;
@@ -658,21 +742,13 @@ export async function createAvatar(container, accent, loadLabel, avatarGltf) {
     // Deterministic per-frame baseline: never let shoulder/spine/head offsets
     // accumulate across frames when a clip lacks those tracks.
     resetToRest();
-    if (!clip) {
-      if (action) { action.stop(); action = null; activeClip = null; }
-      if (idleAction) { idleAction.enabled = true; idleAction.play(); }
-      mixer.setTime(0);
-    } else {
-      if (clip !== activeClip) {
-        if (idleAction) idleAction.stop();
-        if (action) action.stop();
-        activeClip = clip;
-        action = mixer.clipAction(clip);
-        action.setLoop(THREE.LoopOnce, 1);
-        action.clampWhenFinished = true;
-        action.play();
+    if (clip) {
+      let list = interpCache.get(clip.uuid);
+      if (!list) {
+        list = interpolantsFor(clip, (n) => root.getObjectByName(n));
+        interpCache.set(clip.uuid, list);
       }
-      mixer.setTime(Math.max(0, Math.min(clip.duration - 0.001, time)));
+      applyInterpolants(list, Math.max(0, Math.min(clip.duration - 0.0001, time)));
     }
 
     if (fadeFrom && fadeStart >= 0) {
