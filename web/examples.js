@@ -386,3 +386,189 @@ async function selectExample(item) {
   renderMiniRoll();
 }
 
+function renderMiniRoll() {
+  const canvas = $('mini-roll');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = canvas.clientWidth || 620;
+  const h = canvas.clientHeight || 126;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  ctx.fillStyle = '#121822';
+  ctx.fillRect(0, 0, w, h);
+
+  const score = activeItem.score;
+  const padL = 56, gw = w - padL - 12;
+  const xOf = (t) => padL + (t / totalTicks) * gw;
+
+  const lanes = [
+    { y: 18, h: 36, label: 'CH0' },
+    { y: 56, h: 32, label: 'CC11' },
+    { y: 90, h: 32, label: 'CH3 NMF' },
+  ];
+  for (const l of lanes) {
+    ctx.fillStyle = '#161e2b';
+    ctx.fillRect(padL, l.y, gw, l.h);
+    ctx.strokeStyle = '#253044';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath(); ctx.moveTo(0, l.y); ctx.lineTo(w, l.y); ctx.stroke();
+    ctx.fillStyle = '#6d7d96';
+    ctx.font = '10px ui-monospace, monospace';
+    ctx.fillText(l.label, 8, l.y + 13);
+  }
+
+  for (let t = 0; t <= totalTicks; t += 240) {
+    const x = xOf(t);
+    ctx.strokeStyle = '#1f293a';
+    ctx.beginPath(); ctx.moveTo(x, 18); ctx.lineTo(x, h); ctx.stroke();
+    ctx.fillStyle = '#5c6b82';
+    ctx.font = '10px ui-monospace, monospace';
+    ctx.fillText((t / score.ppqn).toFixed(1) + 's', x + 3, 12);
+  }
+
+  const lexMap = new Map(score.lexicon.map((e) => [e.lex_id, e]));
+  score.notes.forEach((n, idx) => {
+    const x = xOf(n.tick_on);
+    const nw = Math.max(4, xOf(n.tick_on + n.duration) - x);
+    const active = currentTick >= n.tick_on && currentTick <= n.tick_on + n.duration;
+    ctx.fillStyle = active ? '#3d84e6' : '#2b62b2';
+    ctx.beginPath(); ctx.roundRect(x, 22, nw - 2, 28, 5); ctx.fill();
+    if (idx === inspectedNoteIdx) {
+      ctx.strokeStyle = '#ff9d4c';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#eef4fc';
+    ctx.font = '600 11px sans-serif';
+    const g = lexMap.get(n.lex_id)?.gloss ?? '';
+    if (nw > 32) ctx.fillText(g, x + 7, 40);
+  });
+
+  const drawCurve = (cc, color, yBottom, chHeight) => {
+    const pts = score.controls.filter((c) => c.cc_number === cc).sort((a, b) => a.tick - b.tick);
+    if (pts.length < 2) return;
+    ctx.strokeStyle = nmfEnabled || cc === 11 ? color : '#3c4658';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    pts.forEach((c, i) => {
+      const x = xOf(c.tick);
+      const y = yBottom - (c.value / 127) * chHeight;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  };
+  drawCurve(11, '#3fd0c9', 86, 28);
+  drawCurve(20, '#5ad1ff', 120, 28);
+  drawCurve(21, '#b088ff', 120, 28);
+  drawCurve(22, '#ff9d4c', 120, 28);
+
+  const px = xOf(currentTick);
+  ctx.strokeStyle = '#ff9d4c';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(px, 16); ctx.lineTo(px, h); ctx.stroke();
+}
+
+// UI Bindings
+$('mode-words').onclick = () => {
+  mode = 'words';
+  $('mode-words').classList.add('active');
+  $('mode-sentences').classList.remove('active');
+  selectExample(WORKED_WORDS[0]);
+};
+$('mode-sentences').onclick = () => {
+  mode = 'sentences';
+  $('mode-sentences').classList.add('active');
+  $('mode-words').classList.remove('active');
+  selectExample(WORKED_SENTENCES[0]);
+};
+
+$('play').onclick = () => {
+  playing = !playing;
+  $('play').textContent = playing ? 'Pause' : 'Play';
+};
+$('replay').onclick = () => {
+  currentTick = 0;
+  playing = true;
+  $('play').textContent = 'Pause';
+  if (avatar?.studio?.trailLine) avatar.studio.updateTrail(true);
+};
+$('rate').onchange = (e) => { playbackRate = parseFloat(e.target.value); };
+$('toggle-nmf').onclick = () => {
+  nmfEnabled = !nmfEnabled;
+  $('toggle-nmf').textContent = nmfEnabled ? 'CH3 Facial NMF: ON' : 'CH3 Facial NMF: FLAT';
+  $('toggle-nmf').classList.toggle('off', !nmfEnabled);
+  renderMiniRoll();
+};
+$('scrub').oninput = (e) => {
+  currentTick = (parseFloat(e.target.value) / 1000) * totalTicks;
+  renderMiniRoll();
+};
+
+const rollCanvas = $('mini-roll');
+let dragging = false;
+const scrubToMouse = (e) => {
+  const r = rollCanvas.getBoundingClientRect();
+  const padL = 56;
+  const u = Math.max(0, Math.min(1, (e.clientX - r.left - padL) / Math.max(1, r.width - padL - 12)));
+  currentTick = u * totalTicks;
+  renderMiniRoll();
+};
+rollCanvas.addEventListener('pointerdown', (e) => { dragging = true; scrubToMouse(e); });
+window.addEventListener('pointermove', (e) => { if (dragging) scrubToMouse(e); });
+window.addEventListener('pointerup', () => { dragging = false; });
+
+// Cross-page handoffs & downloads
+$('open-studio').onclick = () => {
+  try {
+    sessionStorage.setItem('signmidi_transfer_score', JSON.stringify({
+      title: mode === 'words' ? `${activeItem.gloss} (${activeItem.english})` : activeItem.english,
+      score: activeItem.score,
+      byteLen: activeItem.byteLen,
+    }));
+  } catch {}
+  location.href = `./index.html?from=examples&id=${encodeURIComponent(activeItem.id)}`;
+};
+
+$('open-lab').onclick = () => {
+  const score = activeItem.score;
+  const note = score.notes[inspectedNoteIdx] ?? score.notes[0];
+  const lexMap = new Map(score.lexicon.map((e) => [e.lex_id, e]));
+  const gloss = lexMap.get(note.lex_id)?.gloss ?? 'CUSTOM';
+  const mid = note.tick_on + note.duration * 0.5;
+  const q = new URLSearchParams({
+    from: 'examples',
+    label: gloss,
+    mask: String(note.selected_fingers),
+    flex: String(note.flexion),
+    type: String(note.sign_type),
+    loc: String(note.major_location),
+    move: String(note.movement_type),
+    cc11: String(Math.round(sampleCC(score, 11, mid, 84))),
+    cc20: String(Math.round(sampleCC(score, 20, mid, 64))),
+    cc21: String(Math.round(sampleCC(score, 21, mid, 64))),
+    cc22: String(Math.round(sampleCC(score, 22, mid, 64))),
+    cc23: String(Math.round(sampleCC(score, 23, mid, 0))),
+  });
+  location.href = `./symbols.html?${q.toString()}`;
+};
+
+$('dl-smid').onclick = () => {
+  const blob = new Blob([activeItem.smidBytes], { type: 'application/octet-stream' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${activeItem.id}.smid`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+$('dl-json').onclick = () => {
+  const blob = new Blob([JSON.stringify(activeItem.score, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${activeItem.id}.smid.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
