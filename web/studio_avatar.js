@@ -781,7 +781,7 @@ export function buildStudioAvatarInstance(accentHex = 0xff9d4c, showTrail = fals
     const joints = [];
     const segs = [];
     for (let k = 0; k < 6; k++) {
-      const r = 0.0070 - 0.0020 * (k / 5);
+      const r = 0.0085 - 0.0026 * (k / 5);
       const sp = new THREE.Mesh(nodeSphereGeom, browMat);
       sp.scale.setScalar(r);
       headRig.add(sp);
@@ -795,34 +795,56 @@ export function buildStudioAvatarInstance(accentHex = 0xff9d4c, showTrail = fals
     browNodes.push({ sgn, joints, segs });
   }
 
-  // Subtle sculpted mouth
-  const mouthMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), lipMat);
-  mouthMesh.position.set(0, -0.050, 0.095);
-  mouthMesh.scale.set(0.022, 0.0042, 0.006);
-  headRig.add(mouthMesh);
+  // Articulated 5-Node 3D Lip Curve (smile on raise/greeting, purse on Wh-furrow, part on CC23)
+  const mouthJoints = [];
+  const mouthSegs = [];
+  for (let k = 0; k < 5; k++) {
+    const r = 0.0046 - 0.0010 * Math.abs(k - 2) * 0.5;
+    const sp = new THREE.Mesh(nodeSphereGeom, lipMat);
+    sp.scale.setScalar(r);
+    headRig.add(sp);
+    mouthJoints.push({ mesh: sp, r });
+    if (k < 4) {
+      const cyl = new THREE.Mesh(segCylGeom, lipMat);
+      headRig.add(cyl);
+      mouthSegs.push(cyl);
+    }
+  }
+  const oralCavity = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), oralMat);
+  oralCavity.position.set(0, -0.051, 0.094);
+  oralCavity.visible = false;
+  headRig.add(oralCavity);
 
   const upY = new THREE.Vector3(0, 1, 0);
   const tmpDir = new THREE.Vector3();
   function updateFaceRig(expr, blink = 0, gazeX = 0, gazeY = 0) {
-    const raise = Math.max(0, expr?.browRaise || 0);
-    const furrow = Math.max(0, expr?.browFurrow || 0);
+    const raise = Math.max(0, Math.min(1.25, (expr?.browRaise || 0) * 1.35));
+    const furrow = Math.max(0, Math.min(1.25, (expr?.browFurrow || 0) * 1.35));
     const mouth = Math.max(0, Math.min(1, expr?.mouthOpen || 0));
 
-    const openY = Math.max(0.0018, 0.0135 * (1 - 0.90 * blink - 0.22 * furrow + 0.18 * raise));
-    for (const { sclera, iris } of eyes) {
-      sclera.scale.set(0.0165, openY, 0.0095);
+    const openY = Math.max(0.0016, 0.0140 * (1 - 0.92 * blink - 0.34 * furrow + 0.28 * raise));
+    const lidPitch = -0.34 + 0.95 * blink + 0.42 * furrow - 0.28 * raise;
+    for (const { sclera, iris, upperLid } of eyes) {
+      sclera.scale.set(0.0170, openY, 0.0098);
       iris.visible = blink < 0.78;
-      iris.scale.set(0.0088, Math.min(0.0088, openY * 0.86), 0.0048);
-      iris.position.set(gazeX * 0.012, gazeY * 0.012, 0.0072);
+      iris.scale.set(0.0092, Math.min(0.0094, openY * 0.88), 0.0050);
+      iris.position.set(gazeX * 0.013, gazeY * 0.012, 0.0074);
+      upperLid.rotation.x = lidPitch;
     }
 
     for (const { sgn, joints, segs } of browNodes) {
       for (let k = 0; k < 6; k++) {
         const u = k / 5;
-        const bx = sgn * (0.013 + 0.045 * u - 0.007 * furrow * (1 - u));
-        const arch = Math.sin(u * Math.PI) * 0.0075;
-        const by = 0.034 + arch + 0.017 * raise * (1 - 0.20 * u) - 0.019 * furrow * (1 - 0.65 * u) + 0.006 * furrow * u;
-        const bz = 0.100 - 0.015 * Math.pow(u, 1.6) + 0.004 * furrow * (1 - u);
+        // Inner corner pinches strongly inward & downward on CC21 furrow; lifts into high arch on CC20 raise
+        const bx = sgn * (0.0135 + 0.046 * u - 0.0085 * furrow * Math.pow(1 - u, 1.2));
+        const baseArch = Math.sin(u * Math.PI) * (0.0075 + 0.0065 * raise);
+        const by =
+          0.033
+          + baseArch
+          + 0.027 * raise * (1 - 0.18 * u)
+          - 0.027 * furrow * Math.pow(1 - u, 1.15)
+          + 0.009 * furrow * u;
+        const bz = 0.101 - 0.015 * Math.pow(u, 1.6) + 0.006 * furrow * (1 - u) + 0.002 * raise;
         joints[k].mesh.position.set(bx, by, bz);
       }
       for (let k = 0; k < 5; k++) {
