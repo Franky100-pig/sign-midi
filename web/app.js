@@ -96,7 +96,7 @@ function buildWarpTables() {
     const cum = [0];
     for (let s = 1; s <= steps; s++) {
       const t = note.tick_on + (note.duration * s) / steps;
-      const speed = 0.18 + Math.pow(sampleCC(11, t) / 127, 1.4) * 2.2;
+      const speed = 0.42 + Math.pow(sampleCC(11, t) / 127, 1.2) * 1.25;
       cum.push(cum[s - 1] + speed);
     }
     const sum = cum[steps] || 1;
@@ -283,6 +283,23 @@ async function boot() {
     createAvatar($('stage-a'), 0x3fd0c9, 'load-a'),
     createAvatar($('stage-b'), 0xff9d4c, 'load-b'),
   ]);
+  const params = new URLSearchParams(location.search);
+  let loadedFromTransfer = false;
+  if (params.get('from') === 'examples') {
+    try {
+      const rawTransfer = sessionStorage.getItem('signmidi_transfer_score');
+      if (rawTransfer) {
+        const parsedTransfer = JSON.parse(rawTransfer);
+        if (parsedTransfer?.score) {
+          playbackRate = 0.85;
+          if ($('rate')) $('rate').value = '0.85';
+          setScore(parsedTransfer.score, parsedTransfer.byteLen ?? null);
+          await rebuildPhrase();
+          loadedFromTransfer = true;
+        }
+      }
+    } catch {}
+  }
   const candidates = [
     './examples/you_go_where.smid',
     './examples/you_go_where.smid.json',
@@ -290,7 +307,7 @@ async function boot() {
     '../examples/you_go_where.smid.json',
   ];
   let lastErr = null;
-  for (const url of candidates) {
+  if (!loadedFromTransfer) for (const url of candidates) {
     try {
       const resp = await fetch(url);
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
@@ -306,7 +323,6 @@ async function boot() {
   if (!score) $('status').textContent = `Cannot load example: ${lastErr?.message ?? 'unknown'}`;
   else await rebuildPhrase();
 
-  const params = new URLSearchParams(location.search);
   if (params.has('tick')) {
     currentTick = Math.max(0, Math.min(totalTicks, parseFloat(params.get('tick')) || 0));
     playing = false;
