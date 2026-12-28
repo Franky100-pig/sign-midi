@@ -754,22 +754,26 @@ export function buildStudioAvatarInstance(accentHex = 0xff9d4c, showTrail = fals
   noseTip.position.set(0, -0.022, 0.112);
   headRig.add(noseBridge, noseTip);
 
-  // Eyes + Gaze Irises
+  // Expressive Eyes + Sculpted Upper Clay Eyelids
   const eyes = [];
+  const lidGeom = new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52);
   for (const sgn of [-1, 1]) {
     const eyeGroup = new THREE.Group();
     eyeGroup.position.set(sgn * 0.036, 0.010, 0.094);
     const sclera = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), scleraMat);
-    sclera.scale.set(0.0165, 0.0135, 0.0095);
+    sclera.scale.set(0.0170, 0.0140, 0.0098);
     const iris = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), irisMat);
-    iris.scale.set(0.0088, 0.0088, 0.0048);
-    iris.position.set(0, 0, 0.0072);
-    eyeGroup.add(sclera, iris);
+    iris.scale.set(0.0092, 0.0092, 0.0050);
+    iris.position.set(0, 0, 0.0074);
+    const upperLid = new THREE.Mesh(lidGeom, ivoryMat);
+    upperLid.scale.set(0.0182, 0.0152, 0.0110);
+    upperLid.rotation.x = -0.32;
+    eyeGroup.add(sclera, iris, upperLid);
     headRig.add(eyeGroup);
-    eyes.push({ sclera, iris });
+    eyes.push({ sclera, iris, upperLid });
   }
 
-  // Articulated 5-Node 3D Eyebrow Assemblies (deformed live by CC20/CC21)
+  // Bold Articulated 6-Node 3D Eyebrow Assemblies (unmistakable CC20 Raise & CC21 Furrow)
   const browNodes = [];
   const nodeSphereGeom = new THREE.SphereGeometry(1, 10, 8);
   const segCylGeom = new THREE.CylinderGeometry(1, 1, 1, 10, 1, false);
