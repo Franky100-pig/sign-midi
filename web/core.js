@@ -779,9 +779,17 @@ export async function createAvatar(container, accent, loadLabel, options = {}) {
       b.quaternion.copy(q);
     }
     studio.updateFaceRig(expression, face.blink, face.gazeX, face.gazeY);
-    if (studio.trailLine) studio.updateTrail(jumped);
+    if (studio.trailLine) {
+      studio.updateTrail({
+        reset: jumped,
+        active: trailOpts?.active ?? false,
+        strokeId: trailOpts?.strokeId ?? 'default',
+        isCircle: Boolean(trailOpts?.isCircle),
+        dt,
+      });
+    }
     lastPose = snapshot();
     renderer.render(scene, camera);
   }
-  return { setPose, ready: true, bone, root, scene, camera };
+  return { setPose, ready: true, bone, root, scene, camera, studio };
 }
