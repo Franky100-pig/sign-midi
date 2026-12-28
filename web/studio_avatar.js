@@ -683,8 +683,8 @@ export function buildStudioAvatarInstance(accentHex = 0xff9d4c, showTrail = fals
     metalness: 0.03,
   });
   const browMat = new THREE.MeshStandardMaterial({
-    color: '#2d221c',
-    roughness: 0.62,
+    color: '#221813',
+    roughness: 0.58,
     metalness: 0.02,
   });
   const scleraMat = new THREE.MeshStandardMaterial({
@@ -693,14 +693,19 @@ export function buildStudioAvatarInstance(accentHex = 0xff9d4c, showTrail = fals
     metalness: 0.02,
   });
   const irisMat = new THREE.MeshStandardMaterial({
-    color: '#1e2f44',
-    roughness: 0.22,
+    color: '#1b2c42',
+    roughness: 0.20,
     metalness: 0.05,
   });
   const lipMat = new THREE.MeshStandardMaterial({
-    color: '#c99789',
-    roughness: 0.62,
+    color: '#bf8375',
+    roughness: 0.58,
     metalness: 0.02,
+  });
+  const oralMat = new THREE.MeshStandardMaterial({
+    color: '#422222',
+    roughness: 0.85,
+    metalness: 0.0,
   });
 
   const sweaterMesh = new THREE.SkinnedMesh(sweaterGeom.clone(), slateMat);
@@ -715,13 +720,12 @@ export function buildStudioAvatarInstance(accentHex = 0xff9d4c, showTrail = fals
   root.add(handsNeckMesh);
   handsNeckMesh.bind(skeleton, root.matrixWorld);
 
-  // Sculpted Studio-Clay Head + Animated 3D Eyebrows + Gaze Eyes (parented to mixamorigHead)
+  // Sculpted Studio-Clay Head + High-Visibility 3D Eyebrows, Eyelids, Gaze & Articulated Mouth
   const headBone = bonesByShort.get('Head');
   const headRig = new THREE.Group();
   headRig.position.set(0, 0.082, 0.020);
   headBone.add(headRig);
 
-  // Cranium with gentle anatomical jaw taper
   const craniumGeom = new THREE.SphereGeometry(1, 36, 28);
   const cPos = craniumGeom.attributes.position;
   for (let i = 0; i < cPos.count; i++) {
@@ -731,10 +735,8 @@ export function buildStudioAvatarInstance(accentHex = 0xff9d4c, showTrail = fals
     cPos.setXYZ(i, x * 0.094 * jawTaper, y * 0.120, z * 0.105 * chinDepth);
   }
   craniumGeom.computeVertexNormals();
-  const cranium = new THREE.Mesh(craniumGeom, ivoryMat);
-  headRig.add(cranium);
+  headRig.add(new THREE.Mesh(craniumGeom, ivoryMat));
 
-  // Subtle sculpted ears
   const earGeom = new THREE.SphereGeometry(1, 14, 12);
   earGeom.scale(0.012, 0.026, 0.016);
   for (const sgn of [-1, 1]) {
@@ -743,7 +745,6 @@ export function buildStudioAvatarInstance(accentHex = 0xff9d4c, showTrail = fals
     headRig.add(ear);
   }
 
-  // Soft nose bridge & tip
   const noseCurve = new THREE.LineCurve3(
     new THREE.Vector3(0, 0.014, 0.096),
     new THREE.Vector3(0, -0.022, 0.112)
