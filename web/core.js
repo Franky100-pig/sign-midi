@@ -1,12 +1,13 @@
-// Shared SignMIDI avatar runtime: .smid parser, rest-pose-aware retargeting,
+// Shared SignMIDI avatar runtime: .smid binary codec, rest-pose-aware retargeting,
 // Channel A biomechanics + Channel B Studio-Clay 3D face rig (studio_avatar.js).
 import * as THREE from 'three';
 import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/libs/meshopt_decoder.module.js';
-import { compileUtterance, restingPose, solveArm, handshapeLocals } from './vendor/sign-language.js';
+import { compileUtterance, signLookup, restingPose, solveArm, handshapeLocals } from './vendor/sign-language.js';
 import { buildStudioAvatarInstance } from './studio_avatar.js';
 
-export { THREE, compileUtterance, restingPose, solveArm, handshapeLocals };
+export { THREE, compileUtterance, signLookup, restingPose, solveArm, handshapeLocals };
+const lexicalLookup = signLookup();
 
 export const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
@@ -28,7 +29,7 @@ let dstRestInfo = new Map();
 let mixamoRestInfo = null;
 
 // ---------------------------------------------------------------------------
-// .smid binary reader (VLQ delta ticks + optional zlib payload)
+// .smid v1 binary reader & writer (matches src/sign_midi/codec.py byte-for-byte)
 // ---------------------------------------------------------------------------
 function readVLQ(bytes, p) {
   let value = 0;
@@ -38,6 +39,23 @@ function readVLQ(bytes, p) {
     value = (value << 7) | (b & 0x7f);
     if (!(b & 0x80)) return value;
   }
+}
+
+function writeVLQ(out, value) {
+  let v = Math.max(0, value | 0);
+  const chunks = [v & 0x7f];
+  v >>>= 7;
+  while (v > 0) {
+    chunks.push((v & 0x7f) | 0x80);
+    v >>>= 7;
+  }
+  for (let i = chunks.length - 1; i >= 0; i--) out.push(chunks[i]);
+}
+
+function writeStr(out, s) {
+  const raw = new TextEncoder().encode(String(s ?? ''));
+  writeVLQ(out, raw.length);
+  for (let i = 0; i < raw.length; i++) out.push(raw[i]);
 }
 
 async function inflateZlib(bytes) {
