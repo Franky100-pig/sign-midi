@@ -319,3 +319,70 @@ function renderTokenBar() {
 }
 
 async function selectExample(item) {
+  activeItem = item;
+  inspectedNoteIdx = 0;
+  currentTick = 0;
+  playing = true;
+  $('play').textContent = 'Pause';
+  renderCatalog();
+
+  const score = item.score;
+  const maxNote = Math.max(420, ...score.notes.map((n) => n.tick_on + n.duration));
+  const maxCC = Math.max(0, ...score.controls.map((c) => c.tick));
+  totalTicks = Math.max(maxNote, maxCC) + 260;
+
+  buildWarpTables(score);
+  updateInspector(0);
+
+  const durSec = totalTicks / score.ppqn;
+  const estMp4Bytes = Math.round(durSec * 1_080_000); // ~1.08 MB/s 1080p H.264 clip
+  const ratio = Math.round(estMp4Bytes / item.byteLen).toLocaleString();
+  $('ov-ratio').textContent = `MP4 ~${(estMp4Bytes / 1e6).toFixed(1)} MB → .smid ${item.byteLen} B (${ratio}×)`;
+  $('stage-heading').textContent = mode === 'words'
+    ? `Common Word · ${item.category}`
+    : `Worked Sentence · ${item.grammarTag}`;
+
+  const gen = ++bakeGen;
+  phraseClip = null;
+  $('status').textContent = '';
+
+  const lexMap = new Map(score.lexicon.map((e) => [e.lex_id, e]));
+  const glosses = [...new Set(score.notes.map((n) => lexMap.get(n.lex_id)?.gloss).filter(Boolean))];
+  const loaded = await Promise.all(glosses.map(async (g) => [g, await getClipForGloss(g)]));
+  if (gen !== bakeGen) return;
+  const clipMap = new Map(loaded);
+
+  const sources = [...new Set(loaded.map(([, res]) => res?.source).filter(Boolean))];
+  $('src-badge').textContent = sources.join(' + ');
+
+  const notes = score.notes;
+  phraseSegments = notes.map((n, i) => {
+    const gloss = lexMap.get(n.lex_id)?.gloss ?? '—';
+    const prev = notes[i - 1], next = notes[i + 1];
+    const gapBefore = prev ? n.tick_on - (prev.tick_on + prev.duration) : Infinity;
+    const gapAfter = next ? next.tick_on - (n.tick_on + n.duration) : Infinity;
+    const res = clipMap.get(gloss);
+    const isMocap = res?.source?.includes('mocap');
+    return {
+      clip: res?.clip ?? null,
+      gloss,
+      source: res?.source ?? 'template',
+      note: n,
+      startTick: n.tick_on,
+      endTick: n.tick_on + n.duration,
+      uStart: gapBefore < 240 ? 0.22 : (isMocap ? 0.10 : 0.04),
+      uEnd: gapAfter < 240 ? 0.78 : (isMocap ? 0.90 : 0.96),
+    };
+  });
+
+  phraseClip = bakePhraseClip(phraseSegments, {
+    durationSec: totalTicks / score.ppqn,
+    ppqn: score.ppqn,
+    sampleRate: 60,
+    phaseFn: (note, p) => warpedPhase(note, p),
+    name: `worked-${item.id}`,
+  });
+  if (avatar?.studio?.trailLine) avatar.studio.updateTrail(true);
+  renderMiniRoll();
+}
+
