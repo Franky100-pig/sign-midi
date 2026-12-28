@@ -348,8 +348,10 @@ async function boot() {
       };
       if (phraseA && phraseB) {
         const tSec = currentTick / score.ppqn;
+        const activeSeg = note ? phraseInfo.get(note) : null;
+        const strokeInfo = coreStrokeState(activeSeg, currentTick, (n, p) => warpedPhase(n, p));
         avatarA.setPose(phraseA, tSec, null, nowSec, cc11, 'phrase-linear');
-        avatarB.setPose(phraseB, tSec, expression, nowSec, cc11, 'phrase-expressive');
+        avatarB.setPose(phraseB, tSec, expression, nowSec, cc11, 'phrase-expressive', null, strokeInfo);
         let display = note ? phraseInfo.get(note) : null;
         if (!display) for (const s of phraseSegments) if (s.startTick <= currentTick) display = s;
         display ??= phraseSegments[0] ?? null;
