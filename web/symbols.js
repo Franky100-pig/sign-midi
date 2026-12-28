@@ -1,6 +1,6 @@
 // SignMIDI Standard Symbol Lab — click a symbol, see the exact body motion,
 // and compose a real .smid.json note from the standard enumerations.
-import { THREE, MOCAP, getClipForGloss, createAvatar } from './core.js';
+import { THREE, getClipForGloss, createAvatar, restingPose, solveArm, handshapeLocals } from './core.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -16,15 +16,14 @@ const SIGN_TYPES = [
 const LOCATIONS = ['HEAD', 'TRUNK', 'ARM', 'HAND', 'NEUTRAL_SPACE', 'OTHER'];
 const MOVEMENTS = ['NONE', 'STRAIGHT', 'CURVED', 'CIRCLE', 'BACK_AND_FORTH', 'ZIGZAG', 'INTERNAL', 'OTHER'];
 
-// Right-arm Euler (XYZ rad) bases derived from the CC0 signer's A-pose rest.
-// Left arm mirrors X/Y/Z signs for symmetric signs.
-const LOCATION_POSE = {
-  HEAD:          { arm: [0.05, 0.65, -0.95], fore: [0.00, 0.95, 0.00] },
-  TRUNK:         { arm: [0.05, 0.60, -0.35], fore: [0.00, 0.95, 0.00] },
-  ARM:           { arm: [0.00, 0.35, -0.20], fore: [0.05, 0.65, -0.30] },
-  HAND:          { arm: [0.05, 0.65, -0.22], fore: [0.05, 0.85, 0.00] },
-  NEUTRAL_SPACE: { arm: [0.02, 0.62, -0.12], fore: [0.02, 0.70, 0.00] },
-  OTHER:         { arm: [0.00, 0.35, -0.05], fore: [0.00, 0.25, 0.00] },
+// 3D world-space wrist targets (meters) in canonical Mixamo interpreter space
+const LOCATION_ANCHORS = {
+  HEAD:          { wrist: [-0.14, 1.58, 0.16], palm: [-0.45, 0.05, -0.88], fingers: [0.05, 0.95, 0.10] },
+  TRUNK:         { wrist: [-0.08, 1.32, 0.19], palm: [-0.25, 0.15, -0.95], fingers: [0.55, 0.72, 0.12] },
+  ARM:           { wrist: [ 0.09, 1.25, 0.20], palm: [ 0.10, -0.55, -0.82], fingers: [0.65, 0.45, 0.20] },
+  HAND:          { wrist: [-0.05, 1.29, 0.24], palm: [-0.35, -0.45, -0.80], fingers: [0.45, 0.55, 0.65] },
+  NEUTRAL_SPACE: { wrist: [-0.18, 1.33, 0.25], palm: [-0.25, 0.15, -0.95], fingers: [-0.05, 0.88, 0.45] },
+  OTHER:         { wrist: [-0.24, 1.24, 0.22], palm: [-0.20, 0.20, -0.95], fingers: [-0.10, 0.75, 0.60] },
 };
 
 // Catalog of standard symbol presets. Each entry is a testable symbol.
@@ -105,7 +104,7 @@ const CATALOG = {
     { name: 'CC22 head yaw right', code: 'CC22=116', cc: { 22: 116 },
       desc: 'Head turns right — spatial reference toward the right.' },
     { name: 'CC23 mouth open', code: 'CC23=96', cc: { 23: 96 },
-      desc: 'Mouth morpheme — jawOpen ×0.7 + mouthFunnel ×0.3.' },
+      desc: 'Mouth morpheme — subtle jaw & lip opening.' },
     { name: 'CC11 crisp groove', code: 'CC11=127', cc: { 11: 127 },
       desc: 'Fast attack / crisp velocity envelope — accelerates the movement phase within the note.' },
     { name: 'CC11 soft groove', code: 'CC11=8', cc: { 11: 8 },
@@ -113,25 +112,25 @@ const CATALOG = {
   ],
   'Word / Gloss': [
     { name: 'IX-2 (you)', code: 'IX_2', gloss: 'IX-2', asl_lex_code: 'IX_2', source: 'CC0 mocap',
-      desc: 'Points toward the addressee — real StudioGalt optical mocap retargeted to the CC0 rig.' },
+      desc: 'Points toward the addressee — real StudioGalt optical mocap retargeted to the Studio-Clay rig.' },
     { name: 'YOU', code: 'YOU', gloss: 'YOU', asl_lex_code: 'YOU', source: 'CC0 mocap',
-      desc: 'Real ASL mocap for YOU, 2–3 s active motion trimmed from the 10 s capture.' },
-    { name: 'WHERE', code: 'WHERE', gloss: 'WHERE', asl_lex_code: 'W_02_088', source: 'CC0 mocap',
-      desc: 'Real ASL mocap for WHERE — typically paired with CC21 brow furrow.' },
+      desc: 'Real ASL mocap for YOU, active motion trimmed from the optical capture.' },
+    { name: 'WHERE', code: 'WHERE', gloss: 'WHERE', asl_lex_code: 'W_02_088', source: 'CC0 mocap', cc: { 21: 112 },
+      desc: 'Real ASL mocap for WHERE — paired with CC21 Wh-question brow furrow.' },
     { name: 'APPLE', code: 'APPLE', gloss: 'APPLE', asl_lex_code: 'A_03_054', source: 'CC0 mocap',
       desc: 'Real ASL mocap for APPLE — cheek/face contact with a bent index.' },
     { name: 'HELLO', code: 'HELLO', gloss: 'HELLO', asl_lex_code: 'H_01_001', source: 'CC0 mocap',
-      desc: 'Real ASL mocap for HELLO —salute-like forward hand sweep.' },
+      desc: 'Real ASL mocap for HELLO — salute-like forward hand sweep.' },
     { name: 'GO', code: 'GO', gloss: 'GO', asl_lex_code: 'G_01_012', source: 'CC0 mocap · 2-handed symmetrical',
-      desc: '2-handed symmetrical ASL GO (SignType 2): dominant-hand forward stroke mirrored across the YZ plane so both hands travel forward together.' },
+      desc: '2-handed symmetrical ASL GO (SignType 2): dominant-hand forward stroke mirrored across the YZ plane.' },
     { name: 'THANK', code: 'THANK', gloss: 'THANK', asl_lex_code: 'T_01_001', source: 'Anatomical compiler',
       desc: 'Compiled by @three-ws/sign-language from anatomical handshape + body anchor.' },
-    { name: 'WHAT', code: 'WHAT', gloss: 'WHAT', asl_lex_code: 'W_01_001', source: 'Anatomical compiler',
-      desc: 'Compiled Wh-word — combine with CC21 brow furrow for grammatical correctness.' },
-    { name: 'YES', code: 'YES', gloss: 'YES', asl_lex_code: 'Y_01_001', source: 'Anatomical compiler',
-      desc: 'Compiled yes/no response — combine with CC20 brow raise for a question.' },
+    { name: 'WHAT', code: 'WHAT', gloss: 'WHAT', asl_lex_code: 'W_01_001', source: 'Anatomical compiler', cc: { 21: 112 },
+      desc: 'Compiled Wh-word — combined with CC21 brow furrow for grammatical correctness.' },
+    { name: 'YES', code: 'YES', gloss: 'YES', asl_lex_code: 'Y_01_001', source: 'Anatomical compiler', cc: { 20: 108 },
+      desc: 'Compiled yes/no sign — combined with CC20 brow raise.' },
     { name: 'LOVE', code: 'LOVE', gloss: 'LOVE', asl_lex_code: 'L_01_001', source: 'Anatomical compiler',
-      desc: 'Compiled sign from the 71-word anatomical lexicon.' },
+      desc: 'Compiled sign from the anatomical lexicon.' },
     { name: 'FINGERSPELL A', code: 'SPELL:a', gloss: 'A', asl_lex_code: '0xFFFF', source: 'Fingerspell',
       desc: 'Unknown words fall back to ASL fingerspelling, letter by letter.' },
   ],
@@ -247,7 +246,6 @@ function showSymbol(item, category) {
   }
 }
 
-// Build catalog tabs & cards
 const tabsEl = $('tabs');
 const listEl = $('sym-list');
 let currentCategory = 'Handshape';
@@ -281,7 +279,6 @@ function renderList() {
 }
 renderList();
 
-// Composer events — switch to live phoneme synthesis on any manual tweak
 function composerChanged() {
   state.mode = 'phoneme';
   state.gloss = null;
@@ -298,7 +295,7 @@ function composerChanged() {
   $('gloss').textContent = '—';
   $('source').textContent = state.source;
   $('sym-title').textContent = 'Custom SignNote · CH0 + CH2/CH3';
-  $('sym-desc').textContent = 'Live phoneme synthesis: selected fingers + flexion drive the 15 finger joints; major location + movement drive the arm anchor and trajectory; CC11–23 drive groove and facial grammar.';
+  $('sym-desc').textContent = 'Live phoneme synthesis: selected fingers + flexion drive the 15 finger joints; major location + movement drive 2-bone analytical arm IK; CC11–23 drive groove and 3D brow/gaze grammar.';
   $('sym-chips').innerHTML = [
     `<span class="chip">mask=${state.selected_fingers}</span>`,
     `<span class="chip">flex=${state.flexion}</span>`,
@@ -339,101 +336,83 @@ $('view').onclick = () => {
 };
 
 // ---------------------------------------------------------------------------
-// Phoneme -> skeleton synthesizer (Channel A direct from SignNote fields)
+// Phoneme -> 2-bone analytical IK + calibrated handshape synthesizer
 // ---------------------------------------------------------------------------
-const FINGER_CHAINS = {
-  T: ['RightHandThumb1', 'RightHandThumb2', 'RightHandThumb3'],
-  I: ['RightHandIndex1', 'RightHandIndex2', 'RightHandIndex3'],
-  M: ['RightHandMiddle1', 'RightHandMiddle2', 'RightHandMiddle3'],
-  R: ['RightHandRing1', 'RightHandRing2', 'RightHandRing3'],
-  P: ['RightHandPinky1', 'RightHandPinky2', 'RightHandPinky3'],
-};
-const FLEXION_ANGLE = [0.02, 0.72, 0.06, 0.36, 1.22, 0.95, 0.85, 0.18];
+const FLEXION_SHAPE_CODE = ['5', 'X', 'B', 'C', 'S', 'R', 'K', '5'];
+const FINGER_NAMES = [
+  ['T', 'Thumb'],
+  ['I', 'Index'],
+  ['M', 'Middle'],
+  ['R', 'Ring'],
+  ['P', 'Pinky'],
+];
 
-function setBoneEuler(bone, name, rx, ry, rz) {
-  const b = bone(name);
-  if (b) b.quaternion.setFromEuler(new THREE.Euler(rx, ry, rz, 'XYZ'));
-}
-
-function applyHandshape(bone, mask, flexion) {
-  const entries = Object.entries(FINGER_CHAINS);
-  for (let f = 0; f < entries.length; f++) {
-    const [letter, chain] = entries[f];
+function applyCalibratedHandshape(pose, side, mask, flexion) {
+  const openMap = handshapeLocals(FLEXION_SHAPE_CODE[flexion] || '5', side);
+  const closedMap = handshapeLocals('S', side);
+  for (const [letter, fgName] of FINGER_NAMES) {
     const selected = (mask & FINGER_BITS[letter]) !== 0;
-    const base = selected ? FLEXION_ANGLE[flexion] : 1.18;
-    const spread = 2 - f; // thumb..pinky: +2 .. -2
-    chain.forEach((name, seg) => {
-      const factor = [0.55, 0.85, 0.65][seg];
-      let rx = base * factor;
-      let ry = 0, rz = 0;
-      if (letter === 'T') { rx = base * 0.45 * factor; ry = -0.42 * (selected ? 1 : 0.6); rz = 0.18; }
-      else if (flexion === 2) rz = spread * 0.03; // FLAT: fingers adduct
-      else if (flexion === 5) rz = spread * 0.16; // CROSSED
-      else if (flexion === 6) rz = -spread * 0.10; // STACKED
-      setBoneEuler(bone, name, rx, ry, rz);
-    });
-    const leftChain = chain.map((n) => n.replace('Right', 'Left'));
-    leftChain.forEach((name, seg) => {
-      const factor = [0.55, 0.85, 0.65][seg];
-      setBoneEuler(bone, name, base * factor, letter === 'T' ? 0.42 : 0, letter === 'T' ? -0.18 : 0);
-    });
+    const src = selected ? openMap : closedMap;
+    for (let j = 1; j <= 3; j++) {
+      const bName = `${side}Hand${fgName}${j}`;
+      if (src[bName]) pose.setLocal(bName, src[bName]);
+    }
   }
 }
 
-function movementOffset(move, t) {
+function movementDeltaMeters(move, t) {
   const s = Math.sin(t * 2.3), c = Math.cos(t * 2.3);
   switch (move) {
-    case 0: return [0, 0, 0, 0, 0, 0];                       // NONE
-    case 1: return [0, 0.28 * s, 0, 0, 0.22 * s, 0];         // STRAIGHT (forward/back stroke)
-    case 2: return [0.22 * Math.abs(s), 0.26 * s, -0.10 * Math.abs(s), 0, 0.18 * s, 0]; // CURVED (arc)
-    case 3: return [0.16 * s, 0.22 * c, 0.14 * s, 0.10 * c, 0.16 * s, 0];               // CIRCLE
-    case 4: return [0, 0.18 * Math.sign(s), 0, 0, 0.16 * Math.sign(s), 0];               // BACK_AND_FORTH
-    case 5: return [0.14 * Math.sign(s), 0.20 * Math.sign(c), 0, 0, 0.12 * s, 0];        // ZIGZAG
-    case 6: return [0, 0, 0, 0.10 * s, 0.22 * s, 0.25 * Math.sin(t * 3.1)];              // INTERNAL wrist twist
-    default: return [0.08 * s, 0.10 * c, 0, 0, 0.06 * s, 0];
+    case 0: return [0, 0, 0, 0];                                   // NONE
+    case 1: return [0, 0, 0.09 * s, 0];                            // STRAIGHT forward/back
+    case 2: return [0.05 * s, 0.06 * Math.abs(s), 0.07 * s, 0];    // CURVED arc
+    case 3: return [0.055 * c, 0.055 * s, 0.02 * s, 0];            // CIRCLE
+    case 4: return [0.055 * Math.sign(s) * Math.abs(s), 0, 0, 0];  // BACK_AND_FORTH
+    case 5: return [0.05 * s, 0.04 * Math.sin(t * 4.6), 0.03 * c, 0]; // ZIGZAG
+    case 6: return [0, 0, 0, 0.42 * s];                            // INTERNAL wrist twist
+    default: return [0.03 * s, 0.03 * c, 0.03 * s, 0];
   }
 }
 
-function applyPhonemePose(bone, time) {
+export function applyPhonemePose(bone, time) {
   const t = time * (0.65 + state.cc[11] / 100);
-  const loc = LOCATION_POSE[LOCATIONS[state.major_location]] ?? LOCATION_POSE.NEUTRAL_SPACE;
-  const [drx, dry, drz, dfrx, dfry, dfrz] = movementOffset(state.movement_type, t);
+  const pose = restingPose();
+  const base = LOCATION_ANCHORS[LOCATIONS[state.major_location]] ?? LOCATION_ANCHORS.NEUTRAL_SPACE;
+  const [dx, dy, dz, twist] = movementDeltaMeters(state.movement_type, t);
 
-  // Reset both arms to a clean baseline
-  for (const side of ['Right', 'Left']) {
-    setBoneEuler(bone, `${side}Shoulder`, 0, 0, 0);
-    setBoneEuler(bone, `${side}Arm`, 0, 0, 0);
-    setBoneEuler(bone, `${side}ForeArm`, 0, 0, 0);
-    setBoneEuler(bone, `${side}Hand`, 0, 0, 0);
-  }
-  applyHandshape(bone, state.selected_fingers, state.flexion);
+  solveArm(pose, 'Right', {
+    wrist: [base.wrist[0] + dx, base.wrist[1] + dy, base.wrist[2] + dz],
+    palm: base.palm,
+    fingers: base.fingers,
+  });
+  applyCalibratedHandshape(pose, 'Right', state.selected_fingers, state.flexion);
 
   const st = state.sign_type;
-  const right = {
-    arm: [loc.arm[0] + drx, loc.arm[1] + dry, loc.arm[2] + drz],
-    fore: [loc.fore[0] + dfrx, loc.fore[1] + dfry, loc.fore[2] + dfrz],
-  };
-  setBoneEuler(bone, 'RightArm', ...right.arm);
-  setBoneEuler(bone, 'RightForeArm', ...right.fore);
-  setBoneEuler(bone, 'RightHand', 0, 0.18 * Math.sin(t * 2.3), 0);
+  if (st === 1 || st === 2 || st === 3) {
+    const phaseT = st === 1 ? t + Math.PI / 2.3 : t;
+    const [lx, ly, lz] = movementDeltaMeters(state.movement_type, phaseT);
+    solveArm(pose, 'Left', {
+      wrist: [-base.wrist[0] - lx, base.wrist[1] + ly, base.wrist[2] + lz],
+      palm: [-base.palm[0], base.palm[1], base.palm[2]],
+      fingers: [-base.fingers[0], base.fingers[1], base.fingers[2]],
+    });
+    applyCalibratedHandshape(pose, 'Left', state.selected_fingers, state.flexion);
+  } else if (st === 4 || state.major_location === 2 || state.major_location === 3) {
+    solveArm(pose, 'Left', {
+      wrist: [0.06, 1.24, 0.21],
+      palm: [0.15, 0.85, -0.50],
+      fingers: [-0.85, 0.15, 0.45],
+    });
+    applyCalibratedHandshape(pose, 'Left', 30, 2);
+  }
 
-  if (st === 1) {
-    // SYMMETRICAL_ALTERNATING: opposite phase
-    const alt = Math.sin(t * 2.3 + Math.PI);
-    setBoneEuler(bone, 'LeftArm', loc.arm[0], -loc.arm[1], -loc.arm[2] + 0.22 * alt);
-    setBoneEuler(bone, 'LeftForeArm', loc.fore[0], -loc.fore[1], -loc.fore[2] - 0.16 * alt);
-    setBoneEuler(bone, 'LeftHand', 0, -0.18 * alt, 0);
-  } else if (st === 2 || st === 3) {
-    // SYMMETRICAL_SIMULTANEOUS / ASYMMETRICAL_SAME_HANDSHAPE: mirrored, in phase
-    setBoneEuler(bone, 'LeftArm', loc.arm[0], -loc.arm[1], -loc.arm[2] - drz);
-    setBoneEuler(bone, 'LeftForeArm', loc.fore[0], -loc.fore[1], -loc.fore[2] - dfrz);
-    setBoneEuler(bone, 'LeftHand', 0, -0.18 * Math.sin(t * 2.3), 0);
-  } else if (st === 4) {
-    // ASYMMETRICAL_DIFF_HANDSHAPE: non-dominant hand held as a base in front of chest
-    setBoneEuler(bone, 'LeftArm', 0.05, -0.32, 0.30);
-    setBoneEuler(bone, 'LeftForeArm', 0.05, -0.68, 0.05);
-    setBoneEuler(bone, 'LeftHand', 0, -0.35, 0);
-    applyHandshape(bone, 30, 2); // flat base hand
+  for (const [short, qArr] of pose.local.entries()) {
+    const b = bone(short);
+    if (b) b.quaternion.set(qArr[0], qArr[1], qArr[2], qArr[3]);
+  }
+  if (twist !== 0) {
+    const rh = bone('RightHand');
+    if (rh) rh.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), twist));
   }
 }
 
@@ -466,8 +445,8 @@ async function boot() {
     $('cc11-val').textContent = String(state.cc[11]);
     if (state.mode === 'gloss' && glossClip?.clip) {
       const clip = glossClip.clip;
-      const p = (nowSec * (0.6 + state.cc[11] / 150)) % clip.duration;
-      avatar.setPose(clip, p, expression, now / 1000, state.cc[11], state.gloss);
+      const u = 0.08 + ((nowSec * (0.55 + state.cc[11] / 150)) % 0.82);
+      avatar.setPose(clip, u * clip.duration, expression, now / 1000, state.cc[11], state.gloss);
     } else if (state.mode === 'phoneme') {
       avatar.setPose(null, 0, expression, now / 1000, state.cc[11], 'phoneme', applyPhonemePose);
     } else {
@@ -478,9 +457,9 @@ async function boot() {
       const hand = avatar.bone('RightHand');
       if (hand) {
         const p = hand.getWorldPosition(new THREE.Vector3());
-        avatar.camera.fov = 30;
-        avatar.camera.position.set(p.x, p.y + 0.08, p.z + 0.82);
-        avatar.camera.lookAt(p.x, p.y, p.z);
+        avatar.camera.fov = 28;
+        avatar.camera.position.set(p.x, p.y + 0.05, p.z + 0.58);
+        avatar.camera.lookAt(p.x, p.y + 0.01, p.z);
       }
     } else {
       avatar.camera.fov = 34;

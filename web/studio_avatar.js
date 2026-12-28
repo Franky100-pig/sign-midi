@@ -1,526 +1,956 @@
-// Seamless Studio-Clay SkinnedMesh ASL interpreter.
-// Built once as a smooth implicit-surface sculpture bound to the canonical
-// 52-bone Mixamo rest skeleton (same rest transforms as CC0 signer.glb), so
-// every StudioGalt mocap clip retargets identically without loading a GLB.
+// Seamless Procedural Studio-Clay ASL Interpreter for Three.js
+// Zero external .glb download: builds a watertight Surface-Nets + LBS SkinnedMesh
+// upper-body sweater, seamless LBS hands/fingers, and expressive 3D brow/gaze head
+// directly on the canonical Mixamo signing skeleton from sign-language.js.
+
 import * as THREE from 'three';
+import { SIGNING_BONES, parentOf, restLocal, restPos } from './vendor/sign-language.js';
 
-// [name (sanitized Mixamo), parent, tx, ty, tz] — topological order.
-const BONE_SPEC = [
-  ['mixamorigHips', '', 0.0011, 0.9119, 0.0261],
-  ['mixamorigSpine', 'mixamorigHips', -0.0011, 0.1093, 0.0041],
-  ['mixamorigSpine1', 'mixamorigSpine', 0, 0.1044, 0.0065],
-  ['mixamorigSpine2', 'mixamorigSpine1', 0, 0.1256, -0.0438],
-  ['mixamorigNeck', 'mixamorigSpine2', 0, 0.1562, 0.0139],
-  ['mixamorigHead', 'mixamorigNeck', -0.0019, 0.0588, 0.0222],
-  ['mixamorigLeftShoulder', 'mixamorigSpine2', 0.0665, 0.1283, 0.0505],
-  ['mixamorigLeftArm', 'mixamorigLeftShoulder', 0.1012, -0.0366, -0.0288],
-  ['mixamorigLeftForeArm', 'mixamorigLeftArm', 0.1452, -0.1753, -0.0014],
-  ['mixamorigLeftHand', 'mixamorigLeftForeArm', 0.1182, -0.1041, 0.1625],
-  ['mixamorigRightShoulder', 'mixamorigSpine2', -0.0575, 0.1288, 0.0298],
-  ['mixamorigRightArm', 'mixamorigRightShoulder', -0.1102, -0.0370, -0.0081],
-  ['mixamorigRightForeArm', 'mixamorigRightArm', -0.1452, -0.1753, -0.0014],
-  ['mixamorigRightHand', 'mixamorigRightForeArm', -0.1182, -0.1041, 0.1625],
-  ['mixamorigLeftUpLeg', 'mixamorigHips', 0.1093, -0.0450, -0.0138],
-  ['mixamorigLeftLeg', 'mixamorigLeftUpLeg', 0.0478, -0.4181, 0.0197],
-  ['mixamorigLeftFoot', 'mixamorigLeftLeg', 0.0615, -0.3753, -0.0329],
-  ['mixamorigLeftToeBase', 'mixamorigLeftFoot', -0.0062, -0.0555, 0.1394],
-  ['mixamorigRightUpLeg', 'mixamorigHips', -0.1115, -0.0450, -0.0138],
-  ['mixamorigRightLeg', 'mixamorigRightUpLeg', -0.0478, -0.4181, 0.0197],
-  ['mixamorigRightFoot', 'mixamorigRightLeg', -0.0615, -0.3753, -0.0329],
-  ['mixamorigRightToeBase', 'mixamorigRightFoot', 0.0062, -0.0555, 0.1394],
-];
+const ALL_BONE_SHORT_NAMES = ['Hips', ...SIGNING_BONES];
 
-// Finger chains use the exact signer.glb local translations per hand.
-const FINGER_OFFSETS = {
-  Index1: [0.0184, -0.0422, 0.0888], Index2: [0.0036, -0.0135, 0.0210], Index3: [0.0002, -0.0150, 0.0170],
-  Middle1: [0.0296, -0.0566, 0.0722], Middle2: [0.0104, -0.0214, 0.0212], Middle3: [0.0034, -0.0184, 0.0165],
-  Ring1: [0.0385, -0.0627, 0.0553], Ring2: [0.0115, -0.0208, 0.0152], Ring3: [0.0048, -0.0192, 0.0131],
-  Pinky1: [0.0434, -0.0688, 0.0367], Pinky2: [0.0062, -0.0182, 0.0097], Pinky3: [0.0023, -0.0127, 0.0060],
-  Thumb1: [-0.0117, -0.0146, 0.0378], Thumb2: [-0.0100, -0.0050, 0.0239], Thumb3: [-0.0111, -0.0146, 0.0309],
-};
-for (const side of ['Left', 'Right']) {
-  const s = side === 'Left' ? 1 : -1;
-  const hand = `mixamorig${side}Hand`;
-  let prev = hand;
-  BONE_SPEC.push([hand, `mixamorig${side}ForeArm`, 0.1182 * s, -0.1041, 0.1625]);
-  for (const finger of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky']) {
-    for (let k = 1; k <= 3; k++) {
-      const o = FINGER_OFFSETS[`${finger}${k}`];
-      const name = `${hand}${finger}${k}`;
-      BONE_SPEC.push([name, prev, o[0] * s, o[1], o[2]]);
-      prev = name;
-    }
-    prev = hand;
-  }
-}
-
-const REST = {};
-for (const [name, parent, tx, ty, tz] of BONE_SPEC) {
-  const p = parent ? REST[parent] : [0, 0, 0];
-  REST[name] = [p[0] + tx, p[1] + ty, p[2] + tz];
-}
-const V = (name) => new THREE.Vector3(...REST[name]);
-const lerpV = (a, b, t) => new THREE.Vector3().lerpVectors(V(a), V(b), t);
-
-// ---------------------------------------------------------------------------
-// Implicit surface: smooth-min blended tapered capsules + ellipsoids.
-// This produces one continuous, seam-free clay mesh for torso, arms, hands,
-// fingers and head (no disjoint primitives or hard joint gaps).
-// ---------------------------------------------------------------------------
 function smin(a, b, k) {
-  const h = Math.max(k - Math.abs(a - b), 0) / k;
-  return Math.min(a, b) - h * h * k * 0.25;
+  if (k <= 1e-6) return Math.min(a, b);
+  const h = Math.max(k - Math.abs(a - b), 0.0) / k;
+  return Math.min(a, b) - h * h * h * k * (1.0 / 6.0);
 }
 
-function makeCapsule(a, b, ra, rb, bone, k = 0.03) {
-  const ba = new THREE.Vector3().subVectors(b, a);
-  const l2 = ba.lengthSq() || 1e-8;
-  return { kind: 'cap', a, b, ba, l2, ra, rb, bone, k };
-}
-function makeEllipsoid(c, r, bone, k = 0.03) {
-  return { kind: 'ell', c, r, bone, k };
-}
-
-function buildPrimitives() {
-  const out = [];
-  const add = (p) => { out.push(p); return p; };
-  const P = (n) => V(n);
-
-  // Straight studio-clay tunic torso with flat hem, slim neck and clean shoulders
-  add(makeCapsule(new THREE.Vector3(0, 0.86, 0.028), P('mixamorigSpine1'), 0.132, 0.142, 'mixamorigSpine', 0.04));
-  add(makeCapsule(P('mixamorigSpine1'), P('mixamorigSpine2'), 0.142, 0.150, 'mixamorigSpine1', 0.04));
-  add(makeEllipsoid(new THREE.Vector3(0, 1.295, -0.005), new THREE.Vector3(0.155, 0.095, 0.100), 'mixamorigSpine2', 0.04));
-  add(makeCapsule(P('mixamorigSpine2'), P('mixamorigNeck'), 0.095, 0.041, 'mixamorigNeck', 0.018));
-  add(makeCapsule(P('mixamorigNeck'), new THREE.Vector3(0, 1.485, 0.034), 0.040, 0.042, 'mixamorigHead', 0.010));
-
-  // Sculpted clay head: cranium, jaw, subtle nose and ears
-  add(makeEllipsoid(new THREE.Vector3(0, 1.545, 0.048), new THREE.Vector3(0.078, 0.098, 0.084), 'mixamorigHead', 0.018));
-  add(makeEllipsoid(new THREE.Vector3(0, 1.500, 0.064), new THREE.Vector3(0.056, 0.042, 0.065), 'mixamorigHead', 0.020));
-  add(makeEllipsoid(new THREE.Vector3(0, 1.528, 0.126), new THREE.Vector3(0.012, 0.018, 0.014), 'mixamorigHead', 0.008));
-  for (const s of [-1, 1]) {
-    add(makeEllipsoid(new THREE.Vector3(0.078 * s, 1.538, 0.042), new THREE.Vector3(0.010, 0.021, 0.014), 'mixamorigHead', 0.008));
-  }
-
-  // Arms, palms and all 30 finger phalanges
-  for (const side of ['Left', 'Right']) {
-    const sh = `mixamorig${side}Shoulder`;
-    const arm = `mixamorig${side}Arm`;
-    const fore = `mixamorig${side}ForeArm`;
-    const hand = `mixamorig${side}Hand`;
-    add(makeCapsule(P('mixamorigSpine2'), P(sh), 0.092, 0.062, sh, 0.022));
-    add(makeCapsule(P(sh), P(arm), 0.072, 0.056, sh, 0.035));
-    add(makeCapsule(P(arm), P(fore), 0.056, 0.043, arm, 0.035));
-    add(makeCapsule(P(fore), P(hand), 0.043, 0.032, fore, 0.028));
-
-    const mcp = lerpV(`${hand}Middle1`, hand, 0.15);
-    add(makeCapsule(P(hand), mcp, 0.032, 0.033, hand, 0.015));
-    for (const finger of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky']) {
-      const b1 = `${hand}${finger}1`, b2 = `${hand}${finger}2`, b3 = `${hand}${finger}3`;
-      const r0 = finger === 'Thumb' ? 0.015 : 0.0115;
-      const tip = V(b3).clone().add(new THREE.Vector3().subVectors(V(b3), V(b2)).multiplyScalar(0.7));
-      add(makeCapsule(P(hand), P(b1), 0.022, r0, hand, 0.012));
-      add(makeCapsule(P(b1), P(b2), r0, r0 * 0.88, b1, 0.007));
-      add(makeCapsule(P(b2), P(b3), r0 * 0.88, r0 * 0.76, b2, 0.006));
-      add(makeCapsule(P(b3), tip, r0 * 0.76, r0 * 0.45, b3, 0.005));
-    }
-
-  }
-  return out;
+function sdTaperedCapsule(px, py, pz, ax, ay, az, bx, by, bz, ra, rb) {
+  const bax = bx - ax, bay = by - ay, baz = bz - az;
+  const pax = px - ax, pay = py - ay, paz = pz - az;
+  const h2 = bax * bax + bay * bay + baz * baz;
+  if (h2 < 1e-10) return Math.hypot(pax, pay, paz) - ra;
+  const t = Math.max(0.0, Math.min(1.0, (pax * bax + pay * bay + paz * baz) / h2));
+  const dx = pax - bax * t, dy = pay - bay * t, dz = paz - baz * t;
+  return Math.hypot(dx, dy, dz) - (ra + (rb - ra) * t);
 }
 
-function capsuleDist(px, py, pz, c) {
-  const a = c.a, ba = c.ba;
-  const t = Math.max(0, Math.min(1, ((px - a.x) * ba.x + (py - a.y) * ba.y + (pz - a.z) * ba.z) / c.l2));
-  const dx = px - a.x - ba.x * t, dy = py - a.y - ba.y * t, dz = pz - a.z - ba.z * t;
-  return Math.sqrt(dx * dx + dy * dy + dz * dz) - (c.ra + (c.rb - c.ra) * t);
-}
-
-function ellipsoidDist(px, py, pz, c) {
-  const r = c.r, cc = c.c;
-  const dx = (px - cc.x) / r.x, dy = (py - cc.y) / r.y, dz = (pz - cc.z) / r.z;
-  const k0 = Math.sqrt(dx * dx + dy * dy + dz * dz);
-  const dx1 = (px - cc.x) / (r.x * r.x), dy1 = (py - cc.y) / (r.y * r.y), dz1 = (pz - cc.z) / (r.z * r.z);
-  const k1 = Math.sqrt(dx1 * dx1 + dy1 * dy1 + dz1 * dz1) || 1e-8;
-  return k0 * (k0 - 1) / k1;
-}
-
-const PRIMS = buildPrimitives();
-function sdf(px, py, pz) {
-  let d = 1e6;
-  for (let i = 0; i < PRIMS.length; i++) {
-    const p = PRIMS[i];
-    const q = p.kind === 'cap' ? capsuleDist(px, py, pz, p) : ellipsoidDist(px, py, pz, p);
-    if (!Number.isFinite(q)) continue;
-    d = i === 0 ? q : smin(d, q, p.k);
-  }
-  return Math.max(d, 0.86 - py);
+function pointSegDistSq(px, py, pz, ax, ay, az, bx, by, bz) {
+  const bax = bx - ax, bay = by - ay, baz = bz - az;
+  const pax = px - ax, pay = py - ay, paz = pz - az;
+  const h2 = bax * bax + bay * bay + baz * baz;
+  const t = h2 > 1e-10 ? Math.max(0.0, Math.min(1.0, (pax * bax + pay * bay + paz * baz) / h2)) : 0.0;
+  const dx = pax - bax * t, dy = pay - bay * t, dz = paz - baz * t;
+  return dx * dx + dy * dy + dz * dz;
 }
 
 // ---------------------------------------------------------------------------
-// Marching tetrahedra on a scalar grid: shared edge vertices + smooth normals.
-// Geometry is cached at module scope so A/B/symbol viewports share one mesh.
+// Naive Surface Nets + 1 Analytic SDF Newton Projection + Analytic Normals
+// (Zero lookup tables, manifold triangles, smooth C1 clay isosurface)
 // ---------------------------------------------------------------------------
-const BOUNDS = { min: [-0.60, 0.78, -0.24], max: [0.60, 1.68, 0.36], step: 0.014 };
-const TETS = [
-  [0, 5, 1, 6], [0, 1, 2, 6], [0, 2, 3, 6],
-  [0, 3, 7, 6], [0, 7, 4, 6], [0, 4, 5, 6],
-];
-const CORNER = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]];
-const BONE_ORDER = BONE_SPEC.map((b) => b[0]);
-const BONE_INDEX = new Map(BONE_ORDER.map((n, i) => [n, i]));
-
-function skinAndColor(px, py, pz) {
-  const scores = new Float32Array(BONE_ORDER.length);
-  for (const p of PRIMS) {
-    if (p.kind !== 'cap') continue;
-    const idx = BONE_INDEX.get(p.bone);
-    if (idx === undefined) continue;
-    const a = p.a, ba = p.ba;
-    const t = Math.max(0, Math.min(1, ((px - a.x) * ba.x + (py - a.y) * ba.y + (pz - a.z) * ba.z) / p.l2));
-    const dx = px - a.x - ba.x * t, dy = py - a.y - ba.y * t, dz = pz - a.z - ba.z * t;
-    const dist = Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - (p.ra + (p.rb - p.ra) * t));
-    const sigma = /Hand(Thumb|Index|Middle|Ring|Pinky)/.test(p.bone) ? 0.020 : /Hand$/.test(p.bone) ? 0.032 : 0.065;
-    const w = Math.exp(-(dist * dist) / (2 * sigma * sigma));
-    if (w > scores[idx]) scores[idx] = w;
-  }
-  let idxHead = BONE_INDEX.get('mixamorigHead');
-  const headDist = Math.hypot(px, py - 1.515, pz - 0.048);
-  scores[idxHead] = Math.max(scores[idxHead], Math.exp(-(headDist * headDist) / (2 * 0.12 * 0.12)));
-
-  const top = [];
-  for (let i = 0; i < scores.length; i++) top.push([scores[i], i]);
-  top.sort((a, b) => b[0] - a[0]);
-  const skin = [0, 0, 0, 0], weights = [0, 0, 0, 0];
-  let sum = 0;
-  for (let k = 0; k < 4; k++) { sum += top[k][0]; skin[k] = top[k][1]; weights[k] = top[k][0]; }
-  if (sum < 1e-8) { skin[0] = BONE_INDEX.get('mixamorigSpine2'); weights[0] = 1; sum = 1; }
-  for (let k = 0; k < 4; k++) weights[k] /= sum;
-
-  let handW = 0, headW = 0, neckW = 0;
-  for (let k = 0; k < 4; k++) {
-    if (skin[k] === idxHead) headW = weights[k];
-    if (skin[k] === BONE_INDEX.get('mixamorigNeck')) neckW = weights[k];
-    if (BONE_ORDER[skin[k]].includes('Hand')) handW += weights[k];
-  }
-  const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  const ivory = Math.max(ss(0.28, 0.46, handW), ss(0.24, 0.48, headW + neckW * 0.10));
-  return { skin, weights, ivory };
-}
-
-let sharedGeometry = null;
-function getClayGeometry() {
-  if (sharedGeometry) return sharedGeometry;
-
-  const { min, max, step } = BOUNDS;
-  const nx = Math.ceil((max[0] - min[0]) / step) + 1;
-  const ny = Math.ceil((max[1] - min[1]) / step) + 1;
-  const nz = Math.ceil((max[2] - min[2]) / step) + 1;
+function extractSurfaceNets(sdfFn, bounds, step) {
+  const [x0, y0, z0, x1, y1, z1] = bounds;
+  const nx = Math.ceil((x1 - x0) / step) + 1;
+  const ny = Math.ceil((y1 - y0) / step) + 1;
+  const nz = Math.ceil((z1 - z0) / step) + 1;
+  const nxy = nx * ny;
   const grid = new Float32Array(nx * ny * nz);
-  const at = (i, j, k) => (k * ny + j) * nx + i;
-  const coord = (id) => {
-    const k = Math.floor(id / (nx * ny));
-    const rem = id - k * nx * ny;
-    const j = Math.floor(rem / nx);
-    const i = rem - j * nx;
-    return [min[0] + i * step, min[1] + j * step, min[2] + k * step];
-  };
+
   for (let k = 0; k < nz; k++) {
-    const z = min[2] + k * step;
+    const z = z0 + k * step;
     for (let j = 0; j < ny; j++) {
-      const y = min[1] + j * step;
-      for (let i = 0; i < nx; i++) grid[at(i, j, k)] = sdf(min[0] + i * step, y, z);
+      const y = y0 + j * step;
+      const base = k * nxy + j * nx;
+      for (let i = 0; i < nx; i++) {
+        grid[base + i] = sdfFn(x0 + i * step, y, z);
+      }
     }
   }
 
-  const posArr = [], idxArr = [];
-  const edgeMap = new Map();
-  const addVert = (idA, idB) => {
-    const key = idA < idB ? `${idA}:${idB}` : `${idB}:${idA}`;
-    const hit = edgeMap.get(key);
-    if (hit !== undefined) return hit;
-    const p0 = coord(idA), p1 = coord(idB);
-    const d0 = grid[idA], d1 = grid[idB];
-    let t = d0 / (d0 - d1);
-    if (!Number.isFinite(t)) t = 0.5;
-    t = Math.max(0, Math.min(1, t));
-    const id = posArr.length / 3;
-    posArr.push(p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t, p0[2] + (p1[2] - p0[2]) * t);
-    edgeMap.set(key, id);
-    return id;
-  };
-  const emitTri = (i0, i1, i2) => {
-    if (i0 !== i1 && i1 !== i2 && i0 !== i2) idxArr.push(i0, i1, i2);
-  };
+  const cellVert = new Int32Array((nx - 1) * (ny - 1) * (nz - 1)).fill(-1);
+  const cxy = (nx - 1) * (ny - 1);
+  const cIdx = (i, j, k) => k * cxy + j * (nx - 1) + i;
+  const gIdx = (i, j, k) => k * nxy + j * nx + i;
 
-  const ids = new Int32Array(8), vals = new Float32Array(8);
+  const EDGE_CORNERS = [
+    [0,0,0, 1,0,0], [0,1,0, 1,1,0], [0,0,1, 1,0,1], [0,1,1, 1,1,1],
+    [0,0,0, 0,1,0], [1,0,0, 1,1,0], [0,0,1, 0,1,1], [1,0,1, 1,1,1],
+    [0,0,0, 0,0,1], [1,0,0, 1,0,1], [0,1,0, 0,1,1], [1,1,0, 1,1,1],
+  ];
+
+  const verts = [];
   for (let k = 0; k < nz - 1; k++) {
     for (let j = 0; j < ny - 1; j++) {
       for (let i = 0; i < nx - 1; i++) {
-        let nNeg = 0;
-        for (let c = 0; c < 8; c++) {
-          const cc = CORNER[c];
-          const id = at(i + cc[0], j + cc[1], k + cc[2]);
-          ids[c] = id;
-          vals[c] = grid[id];
-          if (vals[c] < 0) nNeg++;
-        }
-        if (nNeg === 0 || nNeg === 8) continue;
-        for (const tet of TETS) {
-          const inside = [], outside = [];
-          for (const c of tet) (vals[c] < 0 ? inside : outside).push(ids[c]);
-          if (inside.length === 0 || inside.length === 4) continue;
-          if (inside.length === 1) {
-            const a = inside[0];
-            emitTri(addVert(a, outside[0]), addVert(a, outside[1]), addVert(a, outside[2]));
-          } else if (inside.length === 3) {
-            const a = outside[0];
-            emitTri(addVert(inside[0], a), addVert(inside[1], a), addVert(inside[2], a));
-          } else {
-            // Four sign-changing edges form a quad; split into two triangles.
-            const [a, b] = inside, [c, d] = outside;
-            const p0 = addVert(a, c), p1 = addVert(a, d), p2 = addVert(b, d), p3 = addVert(b, c);
-            emitTri(p0, p1, p2);
-            emitTri(p0, p2, p3);
+        let mask = 0;
+        let bit = 1;
+        for (let dz = 0; dz < 2; dz++) {
+          for (let dy = 0; dy < 2; dy++) {
+            for (let dx = 0; dx < 2; dx++) {
+              if (grid[gIdx(i + dx, j + dy, k + dz)] < 0) mask |= bit;
+              bit <<= 1;
+            }
           }
         }
-      }
-    }
-  }
+        if (mask === 0 || mask === 255) continue;
 
-  const nVerts = posArr.length / 3;
-  const normals = new Float32Array(nVerts * 3);
-  const eps = 0.0025;
-  // Analytic outward normals from the SDF gradient, independent of tet winding.
-  for (let i = 0; i < nVerts; i++) {
-    const x = posArr[i * 3], y = posArr[i * 3 + 1], z = posArr[i * 3 + 2];
-    const gx = sdf(x + eps, y, z) - sdf(x - eps, y, z);
-    const gy = sdf(x, y + eps, z) - sdf(x, y - eps, z);
-    const gz = sdf(x, y, z + eps) - sdf(x, y, z - eps);
-    const l = Math.hypot(gx, gy, gz) || 1;
-    normals[i * 3] = gx / l; normals[i * 3 + 1] = gy / l; normals[i * 3 + 2] = gz / l;
-  }
-  // Ensure every triangle's winding faces outward so FrontSide never culls holes.
-  for (let t = 0; t < idxArr.length; t += 3) {
-    const ia = idxArr[t], ib = idxArr[t + 1], ic = idxArr[t + 2];
-    const a = ia * 3, b = ib * 3, c = ic * 3;
-    const ux = posArr[b] - posArr[a], uy = posArr[b + 1] - posArr[a + 1], uz = posArr[b + 2] - posArr[a + 2];
-    const vx = posArr[c] - posArr[a], vy = posArr[c + 1] - posArr[a + 1], vz = posArr[c + 2] - posArr[a + 2];
-    const nxv = uy * vz - uz * vy, nyv = uz * vx - ux * vz, nzv = ux * vy - uy * vx;
-    const gx = normals[a] + normals[b] + normals[c];
-    const gy = normals[a + 1] + normals[b + 1] + normals[c + 1];
-    const gz = normals[a + 2] + normals[b + 2] + normals[c + 2];
-    if (nxv * gx + nyv * gy + nzv * gz < 0) {
-      idxArr[t + 1] = ic; idxArr[t + 2] = ib;
-    }
-  }
-  const skinIdx = new Uint16Array(nVerts * 4);
-  const skinW = new Float32Array(nVerts * 4);
-  const colors = new Float32Array(nVerts * 3);
-  const slate = new THREE.Color('#334155'), ivory = new THREE.Color('#f0e4d6'), c = new THREE.Color();
-  for (let i = 0; i < nVerts; i++) {
-    const x = posArr[i * 3], y = posArr[i * 3 + 1], z = posArr[i * 3 + 2];
-    const { skin, weights, ivory: iv } = skinAndColor(x, y, z);
-    for (let k = 0; k < 4; k++) { skinIdx[i * 4 + k] = skin[k]; skinW[i * 4 + k] = weights[k]; }
-    c.copy(slate).lerp(ivory, iv);
-    colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIdx, 4));
-  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinW, 4));
-  geo.setIndex(idxArr);
-  geo.computeBoundingSphere();
-  sharedGeometry = geo;
-  return geo;
-}
-
-// ---------------------------------------------------------------------------
-// Face rig: clean clay brows, lids and pupils parented to the Head bone.
-// Driven by studio.updateFaceRig(expression, blink, gazeX, gazeY).
-// ---------------------------------------------------------------------------
-function buildFaceRig(headBone, accent) {
-  const clayIvory = new THREE.MeshStandardMaterial({ color: '#f0e4d6', roughness: 0.72, metalness: 0.04 });
-  const clayDark = new THREE.MeshStandardMaterial({ color: '#2b3648', roughness: 0.65, metalness: 0.04 });
-  const scleraMat = new THREE.MeshStandardMaterial({ color: '#fbfaf7', roughness: 0.35, metalness: 0.02 });
-  const irisMat = new THREE.MeshStandardMaterial({ color: '#28415c', roughness: 0.30, metalness: 0.05 });
-  const lipMat = new THREE.MeshStandardMaterial({ color: '#b99a8c', roughness: 0.72, metalness: 0.02 });
-  const headOrigin = REST['mixamorigHead'];
-  const anchor = (x, y, z) => new THREE.Vector3(x - headOrigin[0], y - headOrigin[1], z - headOrigin[2]);
-
-  const rig = new THREE.Group();
-  rig.name = 'StudioFaceRig';
-  headBone.add(rig);
-
-  const eyes = [], brows = [], lids = [];
-  for (const s of [-1, 1]) {
-    const eyeGroup = new THREE.Group();
-    eyeGroup.position.copy(anchor(0.032 * s, 1.548, 0.126));
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.019, 18, 14), scleraMat);
-    eyeGroup.add(ball);
-    const pupilPivot = new THREE.Group();
-    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.010, 14, 12), irisMat);
-    iris.position.set(0, 0, 0.013);
-    iris.scale.set(1, 1, 0.45);
-    pupilPivot.add(iris);
-
-    const lidPivot = new THREE.Group();
-    const lid = new THREE.Mesh(new THREE.SphereGeometry(0.0202, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), clayIvory);
-    lid.scale.set(1, 0.75, 1);
-    lidPivot.add(lid);
-
-    eyeGroup.add(pupilPivot, lidPivot);
-    rig.add(eyeGroup);
-    eyes.push(pupilPivot);
-    lids.push(lidPivot);
-
-    const browCurve = new THREE.QuadraticBezierCurve3(
-      new THREE.Vector3(-0.024, 0.0, 0.002),
-      new THREE.Vector3(0, 0.008, 0.006),
-      new THREE.Vector3(0.024, -0.001, 0.0)
-    );
-    const brow = new THREE.Mesh(new THREE.TubeGeometry(browCurve, 12, 0.006, 8, false), clayDark);
-    brow.position.copy(anchor(0.033 * s, 1.583, 0.132));
-    brow.rotation.y = -0.18 * s;
-    rig.add(brow);
-    brows.push({ mesh: brow, side: s });
-  }
-
-  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.016, 16, 10), lipMat);
-  mouth.position.copy(anchor(0, 1.498, 0.132));
-  mouth.scale.set(1.35, 0.18, 0.40);
-  rig.add(mouth);
-
-  // Subtle studio collar accent ring for A/B visual identity.
-  const collar = new THREE.Mesh(
-    new THREE.TorusGeometry(0.062, 0.005, 8, 28),
-    new THREE.MeshStandardMaterial({ color: accent, roughness: 0.55, metalness: 0.08 })
-  );
-  collar.position.copy(anchor(0, 1.368, 0.018));
-  collar.rotation.x = Math.PI / 2 - 0.16;
-  rig.add(collar);
-
-  return {
-    update(expression, blink, gazeX, gazeY) {
-      const raise = Math.max(0, expression?.browRaise || 0);
-      const furrow = Math.max(0, expression?.browFurrow || 0);
-      const mouthOpen = Math.max(0, Math.min(1, expression?.mouthOpen || 0));
-      const b = Math.max(0, Math.min(1, blink || 0));
-      for (const pivot of eyes) pivot.position.set(gazeX * 0.042, gazeY * 0.042, 0);
-      for (const lid of lids) {
-        lid.position.y = 0.012 - b * 0.026 - furrow * 0.004;
-        lid.scale.y = 0.55 + b * 0.70;
-      }
-      for (const { mesh, side } of brows) {
-        mesh.position.y = anchor(0, 1.583, 0.132).y + raise * 0.018 - furrow * 0.012;
-        mesh.rotation.z = -side * furrow * 0.20 + side * raise * 0.06;
-      }
-      mouth.scale.set(1.35 - mouthOpen * 0.18, 0.18 + mouthOpen * 0.95, 0.40);
-    },
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Hand motion trail (dominant right hand + softer left hand).
-// ---------------------------------------------------------------------------
-function buildTrail(accent) {
-  const group = new THREE.Group();
-  group.name = 'StudioHandTrail';
-  const N = 90;
-  const lines = [new THREE.Color(accent), new THREE.Color('#8fa3bd')].map((col, idx) => {
-    const pos = new Float32Array(N * 3);
-    const cols = new Float32Array(N * 3);
-    for (let k = 0; k < N; k++) {
-      const f = k / (N - 1);
-      const c = col.clone().multiplyScalar(0.25 + 0.75 * f);
-      cols[k * 3] = c.r; cols[k * 3 + 1] = c.g; cols[k * 3 + 2] = c.b;
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    const line = new THREE.Line(
-      geo,
-      new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: idx === 0 ? 1.0 : 0.65 })
-    );
-    line.frustumCulled = false;
-    group.add(line);
-    return { line, pos, filled: false };
-  });
-
-  return {
-    trailLine: group,
-    updateTrail(root, boneByName, jumped) {
-      root.updateMatrixWorld(true);
-      const tmp = new THREE.Vector3();
-      for (let i = 0; i < 2; i++) {
-        const hand = boneByName(i === 0 ? 'RightHand' : 'LeftHand');
-        if (!hand) continue;
-        hand.getWorldPosition(tmp);
-        const { pos, filled } = lines[i];
-        if (jumped || !filled) {
-          for (let k = 0; k < N; k++) {
-            pos[k * 3] = tmp.x; pos[k * 3 + 1] = tmp.y; pos[k * 3 + 2] = tmp.z;
+        let sx = 0, sy = 0, sz = 0, count = 0;
+        for (const [ax, ay, az, bx, by, bz] of EDGE_CORNERS) {
+          const va = grid[gIdx(i + ax, j + ay, k + az)];
+          const vb = grid[gIdx(i + bx, j + by, k + bz)];
+          if ((va < 0) !== (vb < 0)) {
+            const t = va / (va - vb);
+            sx += x0 + (i + ax + (bx - ax) * t) * step;
+            sy += y0 + (j + ay + (by - ay) * t) * step;
+            sz += z0 + (k + az + (bz - az) * t) * step;
+            count++;
           }
-          lines[i].filled = true;
-        } else {
-          pos.copyWithin(3, 0, (N - 1) * 3);
-          pos[0] = tmp.x; pos[1] = tmp.y; pos[2] = tmp.z;
         }
-        lines[i].line.geometry.attributes.position.needsUpdate = true;
+        cellVert[cIdx(i, j, k)] = verts.length / 3;
+        verts.push(sx / count, sy / count, sz / count);
       }
-    },
+    }
+  }
+
+  const indices = [];
+  const emitQuad = (v0, v1, v2, v3, flip) => {
+    if (v0 < 0 || v1 < 0 || v2 < 0 || v3 < 0) return;
+    if (flip) {
+      indices.push(v0, v2, v1, v0, v3, v2);
+    } else {
+      indices.push(v0, v1, v2, v0, v2, v3);
+    }
   };
+
+  // X-edges: shared by cells (i, j-1, k-1), (i, j, k-1), (i, j, k), (i, j-1, k)
+  for (let k = 1; k < nz - 1; k++) {
+    for (let j = 1; j < ny - 1; j++) {
+      for (let i = 0; i < nx - 1; i++) {
+        const va = grid[gIdx(i, j, k)], vb = grid[gIdx(i + 1, j, k)];
+        if ((va < 0) !== (vb < 0)) {
+          emitQuad(
+            cellVert[cIdx(i, j - 1, k - 1)],
+            cellVert[cIdx(i, j, k - 1)],
+            cellVert[cIdx(i, j, k)],
+            cellVert[cIdx(i, j - 1, k)],
+            va >= 0
+          );
+        }
+      }
+    }
+  }
+  // Y-edges
+  for (let k = 1; k < nz - 1; k++) {
+    for (let j = 0; j < ny - 1; j++) {
+      for (let i = 1; i < nx - 1; i++) {
+        const va = grid[gIdx(i, j, k)], vb = grid[gIdx(i, j + 1, k)];
+        if ((va < 0) !== (vb < 0)) {
+          emitQuad(
+            cellVert[cIdx(i - 1, j, k - 1)],
+            cellVert[cIdx(i - 1, j, k)],
+            cellVert[cIdx(i, j, k)],
+            cellVert[cIdx(i, j, k - 1)],
+            va >= 0
+          );
+        }
+      }
+    }
+  }
+  // Z-edges
+  for (let k = 0; k < nz - 1; k++) {
+    for (let j = 1; j < ny - 1; j++) {
+      for (let i = 1; i < nx - 1; i++) {
+        const va = grid[gIdx(i, j, k)], vb = grid[gIdx(i, j, k + 1)];
+        if ((va < 0) !== (vb < 0)) {
+          emitQuad(
+            cellVert[cIdx(i - 1, j - 1, k)],
+            cellVert[cIdx(i, j - 1, k)],
+            cellVert[cIdx(i, j, k)],
+            cellVert[cIdx(i - 1, j, k)],
+            va >= 0
+          );
+        }
+      }
+    }
+  }
+
+  // Light tangential Laplacian pass + analytic Newton projection onto f=0 + analytic normals
+  const nV = verts.length / 3;
+  const pos = new Float32Array(verts);
+  const adjSum = new Float32Array(verts.length);
+  const adjCnt = new Uint16Array(nV);
+  for (let t = 0; t < indices.length; t += 3) {
+    const a = indices[t], b = indices[t + 1], c = indices[t + 2];
+    const pairs = [[a, b], [b, c], [c, a]];
+    for (const [u, v] of pairs) {
+      adjSum[u * 3] += pos[v * 3]; adjSum[u * 3 + 1] += pos[v * 3 + 1]; adjSum[u * 3 + 2] += pos[v * 3 + 2]; adjCnt[u]++;
+      adjSum[v * 3] += pos[u * 3]; adjSum[v * 3 + 1] += pos[u * 3 + 1]; adjSum[v * 3 + 2] += pos[u * 3 + 2]; adjCnt[v]++;
+    }
+  }
+  const normals = new Float32Array(verts.length);
+  const eps = step * 0.25;
+  for (let i = 0; i < nV; i++) {
+    let px = pos[i * 3], py = pos[i * 3 + 1], pz = pos[i * 3 + 2];
+    if (adjCnt[i] > 0) {
+      px = 0.55 * px + 0.45 * (adjSum[i * 3] / adjCnt[i]);
+      py = 0.55 * py + 0.45 * (adjSum[i * 3 + 1] / adjCnt[i]);
+      pz = 0.55 * pz + 0.45 * (adjSum[i * 3 + 2] / adjCnt[i]);
+    }
+    for (let iter = 0; iter < 2; iter++) {
+      const f0 = sdfFn(px, py, pz);
+      const gx = (sdfFn(px + eps, py, pz) - sdfFn(px - eps, py, pz)) / (2 * eps);
+      const gy = (sdfFn(px, py + eps, pz) - sdfFn(px, py - eps, pz)) / (2 * eps);
+      const gz = (sdfFn(px, py, pz + eps) - sdfFn(px, py, pz - eps)) / (2 * eps);
+      const g2 = gx * gx + gy * gy + gz * gz;
+      if (g2 > 1e-10) {
+        const scale = Math.max(-step * 0.6, Math.min(step * 0.6, f0 / Math.sqrt(g2)));
+        const invG = 1.0 / Math.sqrt(g2);
+        px -= scale * gx * invG;
+        py -= scale * gy * invG;
+        pz -= scale * gz * invG;
+        if (iter === 1) {
+          normals[i * 3] = gx * invG;
+          normals[i * 3 + 1] = gy * invG;
+          normals[i * 3 + 2] = gz * invG;
+        }
+      }
+    }
+    pos[i * 3] = px; pos[i * 3 + 1] = py; pos[i * 3 + 2] = pz;
+  }
+
+  return { positions: pos, normals, indices: new Uint32Array(indices) };
+}
+
+function smoothSkinWeights(indices, skinIndex, skinWeight, nBones, passes = 2) {
+  const nV = skinIndex.length / 4;
+  const neighbors = Array.from({ length: nV }, () => []);
+  for (let t = 0; t < indices.length; t += 3) {
+    const a = indices[t], b = indices[t + 1], c = indices[t + 2];
+    neighbors[a].push(b, c);
+    neighbors[b].push(a, c);
+    neighbors[c].push(a, b);
+  }
+  let dense = new Float32Array(nV * nBones);
+  for (let i = 0; i < nV; i++) {
+    for (let k = 0; k < 4; k++) {
+      dense[i * nBones + skinIndex[i * 4 + k]] += skinWeight[i * 4 + k];
+    }
+  }
+  const next = new Float32Array(nV * nBones);
+  for (let p = 0; p < passes; p++) {
+    next.set(dense);
+    for (let i = 0; i < nV; i++) {
+      const nb = neighbors[i];
+      if (!nb.length) continue;
+      const base = i * nBones;
+      for (let b = 0; b < nBones; b++) {
+        let sum = 0;
+        for (let m = 0; m < nb.length; m++) sum += dense[nb[m] * nBones + b];
+        next[base + b] = 0.5 * dense[base + b] + 0.5 * (sum / nb.length);
+      }
+    }
+    dense.set(next);
+  }
+  for (let i = 0; i < nV; i++) {
+    const base = i * nBones;
+    const topIdx = [0, 0, 0, 0];
+    const topVal = [0, 0, 0, 0];
+    for (let b = 0; b < nBones; b++) {
+      const w = dense[base + b];
+      if (w <= topVal[3]) continue;
+      let pos = 3;
+      while (pos > 0 && w > topVal[pos - 1]) {
+        topVal[pos] = topVal[pos - 1];
+        topIdx[pos] = topIdx[pos - 1];
+        pos--;
+      }
+      topVal[pos] = w;
+      topIdx[pos] = b;
+    }
+    const sum = topVal[0] + topVal[1] + topVal[2] + topVal[3] || 1;
+    for (let k = 0; k < 4; k++) {
+      skinIndex[i * 4 + k] = topIdx[k];
+      skinWeight[i * 4 + k] = topVal[k] / sum;
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
-// Public factory
+// Cached Canonical Rest Geometries (built once in ~55 ms, cloned per viewport)
 // ---------------------------------------------------------------------------
-export function buildStudioAvatarInstance(accent = 0x3fd0c9, isB = false) {
+let _cachedTemplate = null;
+
+function buildRestTemplate() {
+  if (_cachedTemplate) return _cachedTemplate;
+
+  const boneIdxByName = new Map(ALL_BONE_SHORT_NAMES.map((n, i) => [n, i]));
+  const P = Object.fromEntries(ALL_BONE_SHORT_NAMES.map((n) => [n, restPos(n)]));
+
+  // 1. Watertight Seamless Sweater SDF (Torso + Collar + Trapezius + Shoulders + Arms + Elbows + Cuffs)
+  const lSh = P.LeftShoulder, lArm = P.LeftArm, lFore = P.LeftForeArm, lHand = P.LeftHand;
+  const cuffL = [
+    lFore[0] + 0.87 * (lHand[0] - lFore[0]),
+    lFore[1] + 0.87 * (lHand[1] - lFore[1]),
+    lFore[2] + 0.87 * (lHand[2] - lFore[2]),
+  ];
+
+  const sweaterSDF = (x, y, z) => {
+    const ax = Math.abs(x); // Exact bilateral symmetry in T-pose
+
+    // Continuous anatomical torso spine-to-yoke profile (y = 1.00 .. 1.515)
+    let dTorso = 1e6;
+    if (y >= 0.94 && y <= 1.58) {
+      const yc = Math.max(1.01, Math.min(1.512, y));
+      // Smooth anatomical width rx(y), depth rz(y), center zc(y)
+      let rx, rz, zc;
+      if (yc < 1.18) {
+        const u = (yc - 1.01) / 0.17;
+        rx = 0.136 + 0.012 * u;
+        rz = 0.088 + 0.008 * u;
+        zc = 0.005 - 0.004 * u;
+      } else if (yc < 1.38) {
+        const u = (yc - 1.18) / 0.20;
+        rx = 0.148 + 0.032 * u;
+        rz = 0.096 + 0.012 * u;
+        zc = 0.001 - 0.022 * u;
+      } else if (yc < 1.475) {
+        // Broad upper pectoral / latissimus / shoulder yoke right at arm height!
+        const u = (yc - 1.38) / 0.095;
+        rx = 0.180 + 0.010 * Math.sin(u * Math.PI * 0.7);
+        rz = 0.108 - 0.010 * u;
+        zc = -0.021 - 0.014 * u;
+      } else {
+        // Neat crew-neck collar taper (1.475 .. 1.512)
+        const u = (yc - 1.475) / 0.037;
+        const s = u * u * (3 - 2 * u);
+        rx = 0.182 * (1 - s) + 0.072 * s;
+        rz = 0.098 * (1 - s) + 0.066 * s;
+        zc = -0.035 * (1 - s) + -0.048 * s;
+      }
+      const dz = z - zc;
+      // Super-ellipsoidal torso cross-section + clean rounded top/bottom caps
+      const rRad = Math.hypot(ax / rx, dz / rz);
+      const dSide = (rRad - 1.0) * Math.min(rx, rz);
+      const dBot = 1.01 - y;
+      const dTop = y - 1.512;
+      const dVert = Math.max(dBot, dTop);
+      const ex = Math.max(dSide, 0), ey = Math.max(dVert, 0);
+      dTorso = Math.min(Math.max(dSide, dVert), 0) + Math.hypot(ex, ey) - 0.008;
+    }
+
+    // Trapezius / Clavicle natural downward slope from collar base out to deltoid
+    const dTrap = sdTaperedCapsule(
+      ax, y, z,
+      0.052, 1.502, -0.042,
+      lArm[0], lArm[1] - 0.016, lArm[2],
+      0.050, 0.057
+    );
+
+    // Pectoral / Latissimus armpit web bridge (chest -> proximal humerus)
+    const dAxilla = sdTaperedCapsule(
+      ax, y, z,
+      0.135, 1.425, -0.024,
+      lArm[0] + 0.035, lArm[1] - 0.016, lArm[2],
+      0.056, 0.050
+    );
+
+    // Upper arm -> Elbow -> Forearm cuff
+    const dUpper = sdTaperedCapsule(
+      ax, y, z,
+      lArm[0] - 0.008, lArm[1] - 0.006, lArm[2],
+      lFore[0], lFore[1], lFore[2],
+      0.057, 0.048
+    );
+    const dFore = sdTaperedCapsule(
+      ax, y, z,
+      lFore[0], lFore[1], lFore[2],
+      cuffL[0], cuffL[1], cuffL[2],
+      0.047, 0.037
+    );
+
+    let d = smin(dTorso, dTrap, 0.050);
+    d = smin(d, dAxilla, 0.046);
+    const dSleeve = smin(dUpper, dFore, 0.024);
+    d = smin(d, dSleeve, 0.046);
+    return d;
+  };
+
+  const swRaw = extractSurfaceNets(sweaterSDF, [-0.73, 0.97, -0.17, 0.73, 1.56, 0.14], 0.012);
+  const swNV = swRaw.positions.length / 3;
+  const swSkinIdx = new Uint16Array(swNV * 4);
+  const swSkinWgt = new Float32Array(swNV * 4);
+
+  const bHips = boneIdxByName.get('Hips');
+  const bSpine = boneIdxByName.get('Spine');
+  const bSpine1 = boneIdxByName.get('Spine1');
+  const bSpine2 = boneIdxByName.get('Spine2');
+  const bNeck = boneIdxByName.get('Neck');
+
+  for (let i = 0; i < swNV; i++) {
+    const vx = swRaw.positions[i * 3], vy = swRaw.positions[i * 3 + 1], vz = swRaw.positions[i * 3 + 2];
+    const isLeft = vx >= 0;
+    const sgn = isLeft ? 1 : -1;
+    const bSh = boneIdxByName.get(isLeft ? 'LeftShoulder' : 'RightShoulder');
+    const bArm = boneIdxByName.get(isLeft ? 'LeftArm' : 'RightArm');
+    const bFore = boneIdxByName.get(isLeft ? 'LeftForeArm' : 'RightForeArm');
+
+    const cands = [
+      [bHips,   pointSegDistSq(vx, vy, vz, 0, 0.98, 0.005, 0, 1.07, 0.005), 0.075],
+      [bSpine,  pointSegDistSq(vx, vy, vz, 0, 1.077, 0.005, 0, 1.185, 0.002), 0.080],
+      [bSpine1, pointSegDistSq(vx, vy, vz, 0, 1.185, 0.002, 0, 1.331, -0.015), 0.090],
+      [bSpine2, Math.min(
+        pointSegDistSq(vx, vy, vz, 0, 1.331, -0.015, 0, 1.475, -0.035),
+        pointSegDistSq(vx, vy, vz, -0.135, 1.41, -0.022, 0.135, 1.41, -0.022)
+      ), 0.092],
+      [bNeck,   pointSegDistSq(vx, vy, vz, 0, 1.495, -0.045, 0, 1.535, -0.055), 0.048],
+      [bSh,     pointSegDistSq(vx, vy, vz, sgn * 0.060, 1.508, -0.035, sgn * 0.195, 1.508, -0.034), 0.072],
+      [bArm,    pointSegDistSq(vx, vy, vz, sgn * 0.205, 1.508, -0.034, sgn * 0.452, 1.508, -0.045), 0.068],
+      [bFore,   pointSegDistSq(vx, vy, vz, sgn * 0.458, 1.508, -0.045, sgn * cuffL[0], cuffL[1], cuffL[2]), 0.054],
+    ];
+
+    const weights = cands.map(([bi, d2, sig]) => [bi, Math.exp(-d2 / (sig * sig))])
+      .sort((a, b) => b[1] - a[1]);
+    const sum = weights[0][1] + weights[1][1] + weights[2][1] + weights[3][1] || 1;
+    for (let k = 0; k < 4; k++) {
+      swSkinIdx[i * 4 + k] = weights[k][0];
+      swSkinWgt[i * 4 + k] = weights[k][1] / sum;
+    }
+  }
+  smoothSkinWeights(swRaw.indices, swSkinIdx, swSkinWgt, ALL_BONE_SHORT_NAMES.length, 5);
+
+  // 2. Seamless LBS Neck + Hands (Wrist + Surface-Nets Palm + 5 Smooth Skinned Fingers per side)
+  const ivoryPos = [];
+  const ivoryNorm = [];
+  const ivoryIdx = [];
+  const ivorySkinIdx = [];
+  const ivorySkinWgt = [];
+
+  const appendMesh = (posArr, normArr, idxArr, sIdxArr, sWgtArr) => {
+    const baseV = ivoryPos.length / 3;
+    for (let i = 0; i < posArr.length; i++) ivoryPos.push(posArr[i]);
+    for (let i = 0; i < normArr.length; i++) ivoryNorm.push(normArr[i]);
+    for (let i = 0; i < idxArr.length; i++) ivoryIdx.push(idxArr[i] + baseV);
+    for (let i = 0; i < sIdxArr.length; i++) ivorySkinIdx.push(sIdxArr[i]);
+    for (let i = 0; i < sWgtArr.length; i++) ivorySkinWgt.push(sWgtArr[i]);
+  };
+
+  // 2a. Skinned Neck Column (tucked 3.5 cm inside crew-neck collar -> inside cranium base)
+  {
+    const nSides = 24, nRings = 8;
+    const p0 = [0, 1.472, -0.046];
+    const p1 = [0, 1.662, -0.032];
+    const np = [], nn = [], ni = [], nsi = [], nsw = [];
+    const bH = boneIdxByName.get('Head');
+    for (let r = 0; r < nRings; r++) {
+      const u = r / (nRings - 1);
+      const cx = p0[0] + (p1[0] - p0[0]) * u;
+      const cy = p0[1] + (p1[1] - p0[1]) * u;
+      const cz = p0[2] + (p1[2] - p0[2]) * u;
+      const radX = 0.056 - 0.008 * u;
+      const radZ = 0.052 - 0.006 * u;
+      const wSp2 = Math.max(0, 1 - u * 3.0);
+      const wHead = Math.max(0, (u - 0.55) / 0.45);
+      const wNeck = Math.max(0.05, 1 - wSp2 - wHead);
+      const wSum = wSp2 + wNeck + wHead;
+      for (let j = 0; j < nSides; j++) {
+        const phi = (2 * Math.PI * j) / nSides;
+        const cs = Math.cos(phi), sn = -Math.sin(phi);
+        np.push(cx + radX * cs, cy, cz + radZ * sn);
+        const nxv = cs / radX, nzv = sn / radZ, nl = Math.hypot(nxv, nzv);
+        nn.push(nxv / nl, 0, nzv / nl);
+        nsi.push(bNeck, bH, bSpine2, 0);
+        nsw.push(wNeck / wSum, wHead / wSum, wSp2 / wSum, 0);
+      }
+    }
+    for (let r = 0; r < nRings - 1; r++) {
+      for (let j = 0; j < nSides; j++) {
+        const jn = (j + 1) % nSides;
+        const a = r * nSides + j, d = r * nSides + jn;
+        const b = (r + 1) * nSides + j, c = (r + 1) * nSides + jn;
+        ni.push(a, d, b, b, d, c);
+      }
+    }
+    appendMesh(np, nn, ni, nsi, nsw);
+  }
+
+  // 2b. Build Left Hand (Surface-Nets Wrist+Palm + 5 Continuous LBS Skinned Fingers), then mirror to Right!
+  const th1 = P.LeftHandThumb1, idx1 = P.LeftHandIndex1, mid1 = P.LeftHandMiddle1, rng1 = P.LeftHandRing1, pnk1 = P.LeftHandPinky1;
+  const wristStart = [
+    lFore[0] + 0.80 * (lHand[0] - lFore[0]), // Tucked 2 cm inside sweater cuff!
+    lFore[1] + 0.80 * (lHand[1] - lFore[1]),
+    lFore[2] + 0.80 * (lHand[2] - lFore[2]),
+  ];
+  const palmSDF = (x, y, z) => {
+    let d = sdTaperedCapsule(x, y, z, wristStart[0], wristStart[1], wristStart[2], lHand[0], lHand[1], lHand[2], 0.032, 0.027);
+    const knuckles = [
+      [idx1, 0.0135], [mid1, 0.0135], [rng1, 0.0128], [pnk1, 0.0118],
+    ];
+    for (const [kp, kr] of knuckles) {
+      d = smin(d, sdTaperedCapsule(x, y, z, lHand[0], lHand[1], lHand[2], kp[0], kp[1], kp[2], 0.024, kr), 0.012);
+    }
+    for (let k = 0; k < knuckles.length - 1; k++) {
+      const [ka, ra] = knuckles[k], [kb, rb] = knuckles[k + 1];
+      d = smin(d, sdTaperedCapsule(x, y, z, ka[0], ka[1], ka[2], kb[0], kb[1], kb[2], ra, rb), 0.010);
+    }
+    // Fleshy thumb thenar eminence
+    d = smin(d, sdTaperedCapsule(x, y, z, lHand[0] + 0.010, lHand[1] - 0.004, lHand[2] + 0.008, th1[0], th1[1], th1[2], 0.022, 0.0145), 0.014);
+    d = smin(d, sdTaperedCapsule(x, y, z, th1[0], th1[1], th1[2], idx1[0] - 0.018, idx1[1] - 0.004, idx1[2], 0.013, 0.012), 0.012);
+    return d;
+  };
+  const leftPalm = extractSurfaceNets(palmSDF, [0.64, 1.45, -0.12, 0.85, 1.55, 0.01], 0.0045);
+
+  const buildSideHand = (side) => {
+    const isLeft = side === 'Left';
+    const sgn = isLeft ? 1 : -1;
+    const bFore = boneIdxByName.get(`${side}ForeArm`);
+    const bHand = boneIdxByName.get(`${side}Hand`);
+    const bThumb1 = boneIdxByName.get(`${side}HandThumb1`);
+
+    // Add Palm (mirrored if Right)
+    const nPV = leftPalm.positions.length / 3;
+    const pPos = new Float32Array(leftPalm.positions.length);
+    const pNorm = new Float32Array(leftPalm.normals.length);
+    const pIdx = new Uint32Array(leftPalm.indices.length);
+    const pSIdx = new Uint16Array(nPV * 4);
+    const pSWgt = new Float32Array(nPV * 4);
+
+    for (let i = 0; i < nPV; i++) {
+      const lx = leftPalm.positions[i * 3], ly = leftPalm.positions[i * 3 + 1], lz = leftPalm.positions[i * 3 + 2];
+      pPos[i * 3] = sgn * lx; pPos[i * 3 + 1] = ly; pPos[i * 3 + 2] = lz;
+      pNorm[i * 3] = sgn * leftPalm.normals[i * 3]; pNorm[i * 3 + 1] = leftPalm.normals[i * 3 + 1]; pNorm[i * 3 + 2] = leftPalm.normals[i * 3 + 2];
+
+      const dFore2 = pointSegDistSq(lx, ly, lz, wristStart[0], wristStart[1], wristStart[2], lHand[0] - 0.01, lHand[1], lHand[2]);
+      const dHand2 = pointSegDistSq(lx, ly, lz, lHand[0], lHand[1], lHand[2], mid1[0], mid1[1], mid1[2]);
+      const dTh2 = pointSegDistSq(lx, ly, lz, th1[0] - 0.01, th1[1], th1[2], th1[0] + 0.01, th1[1], th1[2]);
+      const wF = Math.exp(-dFore2 / (0.026 * 0.026));
+      const wH = Math.exp(-dHand2 / (0.048 * 0.048));
+      const wT = 0.45 * Math.exp(-dTh2 / (0.020 * 0.020));
+      const wSum = wF + wH + wT || 1;
+      pSIdx[i * 4] = bHand; pSIdx[i * 4 + 1] = bFore; pSIdx[i * 4 + 2] = bThumb1; pSIdx[i * 4 + 3] = 0;
+      pSWgt[i * 4] = wH / wSum; pSWgt[i * 4 + 1] = wF / wSum; pSWgt[i * 4 + 2] = wT / wSum; pSWgt[i * 4 + 3] = 0;
+    }
+    for (let t = 0; t < leftPalm.indices.length; t += 3) {
+      pIdx[t] = leftPalm.indices[t];
+      pIdx[t + 1] = isLeft ? leftPalm.indices[t + 1] : leftPalm.indices[t + 2];
+      pIdx[t + 2] = isLeft ? leftPalm.indices[t + 2] : leftPalm.indices[t + 1];
+    }
+    appendMesh(pPos, pNorm, pIdx, pSIdx, pSWgt);
+
+    // 5 Continuous 14-Ring LBS-Skinned Fingers (anchored inside palm -> hemispherical tip)
+    const fingerSpecs = [
+      ['Thumb',  [0.0142, 0.0124, 0.0108, 0.0092]],
+      ['Index',  [0.0122, 0.0105, 0.0090, 0.0076]],
+      ['Middle', [0.0125, 0.0108, 0.0092, 0.0078]],
+      ['Ring',   [0.0116, 0.0100, 0.0086, 0.0073]],
+      ['Pinky',  [0.0104, 0.0090, 0.0078, 0.0066]],
+    ];
+    const pHandSide = P[`${side}Hand`];
+    for (const [fg, rads] of fingerSpecs) {
+      const b1 = boneIdxByName.get(`${side}Hand${fg}1`);
+      const b2 = boneIdxByName.get(`${side}Hand${fg}2`);
+      const b3 = boneIdxByName.get(`${side}Hand${fg}3`);
+      const j1 = P[`${side}Hand${fg}1`];
+      const j2 = P[`${side}Hand${fg}2`];
+      const j3 = P[`${side}Hand${fg}3`];
+      const rootP = [
+        pHandSide[0] + 0.82 * (j1[0] - pHandSide[0]),
+        pHandSide[1] + 0.82 * (j1[1] - pHandSide[1]),
+        pHandSide[2] + 0.82 * (j1[2] - pHandSide[2]),
+      ];
+      const dx3 = j3[0] - j2[0], dy3 = j3[1] - j2[1], dz3 = j3[2] - j2[2];
+      const len3 = Math.hypot(dx3, dy3, dz3) || 0.02;
+      const tipP = [j3[0] + (dx3 / len3) * (len3 * 0.88), j3[1] + (dy3 / len3) * (len3 * 0.88), j3[2] + (dz3 / len3) * (len3 * 0.88)];
+
+      // Piecewise path: [rootP (s=-0.25), j1 (s=0), j2 (s=1), j3 (s=2), tipP (s=3)]
+      const sampleSamples = [
+        [-0.25, rootP, rads[0] * 1.06, [bHand, b1, b2, b3], [0.65, 0.35, 0, 0]],
+        [0.00,  j1,    rads[0],        [bHand, b1, b2, b3], [0.22, 0.78, 0, 0]],
+        [0.50,  [0.5*(j1[0]+j2[0]), 0.5*(j1[1]+j2[1]), 0.5*(j1[2]+j2[2])], 0.5*(rads[0]+rads[1]), [b1, b2, bHand, b3], [0.85, 0.15, 0, 0]],
+        [1.00,  j2,    rads[1],        [b1, b2, b3, bHand], [0.35, 0.65, 0, 0]],
+        [1.50,  [0.5*(j2[0]+j3[0]), 0.5*(j2[1]+j3[1]), 0.5*(j2[2]+j3[2])], 0.5*(rads[1]+rads[2]), [b2, b1, b3, bHand], [0.80, 0.10, 0.10, 0]],
+        [2.00,  j3,    rads[2],        [b2, b3, b1, bHand], [0.35, 0.65, 0, 0]],
+        [2.65,  [j3[0]+0.65*(tipP[0]-j3[0]), j3[1]+0.65*(tipP[1]-j3[1]), j3[2]+0.65*(tipP[2]-j3[2])], rads[3], [b3, b2, b1, bHand], [0.92, 0.08, 0, 0]],
+        [2.90,  [j3[0]+0.90*(tipP[0]-j3[0]), j3[1]+0.90*(tipP[1]-j3[1]), j3[2]+0.90*(tipP[2]-j3[2])], rads[3]*0.72, [b3, b2, b1, bHand], [1.0, 0, 0, 0]],
+        [3.02,  tipP,  rads[3]*0.25,   [b3, b2, b1, bHand], [1.0, 0, 0, 0]],
+      ];
+
+      const ax = new THREE.Vector3(tipP[0] - rootP[0], tipP[1] - rootP[1], tipP[2] - rootP[2]).normalize();
+      const upRef = new THREE.Vector3(0, 1, 0);
+      const uVec = new THREE.Vector3().crossVectors(upRef, ax).normalize();
+      const vVec = new THREE.Vector3().crossVectors(ax, uVec).normalize();
+
+      const nSideF = 12;
+      const fp = [], fn = [], fi = [], fsi = [], fsw = [];
+      for (const [, cp, rk, bi4, bw4] of sampleSamples) {
+        for (let j = 0; j < nSideF; j++) {
+          const ang = (2 * Math.PI * j) / nSideF;
+          const cs = Math.cos(ang), sn = Math.sin(ang);
+          const rx = cs * uVec.x + sn * vVec.x;
+          const ry = cs * uVec.y + sn * vVec.y;
+          const rz = cs * uVec.z + sn * vVec.z;
+          fp.push(cp[0] + rk * rx, cp[1] + rk * ry, cp[2] + rk * rz);
+          fn.push(rx, ry, rz);
+          fsi.push(bi4[0], bi4[1], bi4[2], bi4[3]);
+          fsw.push(bw4[0], bw4[1], bw4[2], bw4[3]);
+        }
+      }
+      const nRingsF = sampleSamples.length;
+      for (let r = 0; r < nRingsF - 1; r++) {
+        for (let j = 0; j < nSideF; j++) {
+          const jn = (j + 1) % nSideF;
+          const a = r * nSideF + j, d = r * nSideF + jn;
+          const b = (r + 1) * nSideF + j, c = (r + 1) * nSideF + jn;
+          fi.push(a, d, b, b, d, c);
+        }
+      }
+      // Tip cap fan
+      const tipCenterIdx = fp.length / 3;
+      fp.push(tipP[0] + ax.x * rads[3] * 0.12, tipP[1] + ax.y * rads[3] * 0.12, tipP[2] + ax.z * rads[3] * 0.12);
+      fn.push(ax.x, ax.y, ax.z);
+      fsi.push(b3, 0, 0, 0);
+      fsw.push(1, 0, 0, 0);
+      const lastRing = (nRingsF - 1) * nSideF;
+      for (let j = 0; j < nSideF; j++) {
+        fi.push(lastRing + j, lastRing + ((j + 1) % nSideF), tipCenterIdx);
+      }
+      appendMesh(fp, fn, fi, fsi, fsw);
+    }
+  };
+  buildSideHand('Left');
+  buildSideHand('Right');
+
+  const makeBufferGeom = (pos, norm, idx, sIdx, sWgt) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(norm), 3));
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(sIdx), 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(new Float32Array(sWgt), 4));
+    g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+    return g;
+  };
+
+  _cachedTemplate = {
+    sweaterGeom: makeBufferGeom(swRaw.positions, swRaw.normals, swRaw.indices, swSkinIdx, swSkinWgt),
+    ivorySkinnedGeom: makeBufferGeom(ivoryPos, ivoryNorm, ivoryIdx, ivorySkinIdx, ivorySkinWgt),
+  };
+  return _cachedTemplate;
+}
+
+// ---------------------------------------------------------------------------
+// Build Complete Rig + SkinnedMeshes + Sculpted Expressive Head
+// ---------------------------------------------------------------------------
+export function buildStudioAvatarInstance(accentHex = 0xff9d4c, showTrail = false) {
+  const { sweaterGeom, ivorySkinnedGeom } = buildRestTemplate();
+
   const root = new THREE.Group();
-  root.name = 'ReconstructionTemplate';
-  const bonesByName = new Map();
-  const bones = [];
+  root.name = 'StudioSignerRoot';
 
-  for (const [name, parent, tx, ty, tz] of BONE_SPEC) {
+  const bonesByShort = new Map();
+  const bonesOrdered = [];
+  for (const short of ALL_BONE_SHORT_NAMES) {
     const b = new THREE.Bone();
-    b.name = name;
-    b.position.set(tx, ty, tz);
-    bonesByName.set(name, b);
-    bones.push(b);
-    if (parent) bonesByName.get(parent).add(b);
-    else root.add(b);
+    b.name = `mixamorig${short}`;
+    b.quaternion.fromArray(restLocal(short));
+    bonesByShort.set(short, b);
+    bonesOrdered.push(b);
   }
+  for (const short of ALL_BONE_SHORT_NAMES) {
+    const pShort = parentOf(short);
+    const b = bonesByShort.get(short);
+    if (!pShort) root.add(b);
+    else bonesByShort.get(pShort).add(b);
+  }
+  // Set exact local bone offsets from canonical world rest positions
+  const visited = new Set();
+  const initPos = (short) => {
+    if (visited.has(short)) return;
+    const pShort = parentOf(short);
+    if (pShort) initPos(pShort);
+    visited.add(short);
+    const b = bonesByShort.get(short);
+    const wp = new THREE.Vector3().fromArray(restPos(short));
+    if (!pShort) {
+      b.position.copy(wp);
+    } else {
+      const pb = bonesByShort.get(pShort);
+      pb.updateMatrixWorld(true);
+      b.position.copy(pb.worldToLocal(wp));
+    }
+    b.updateMatrixWorld(true);
+  };
+  for (const short of ALL_BONE_SHORT_NAMES) initPos(short);
   root.updateMatrixWorld(true);
 
-  const geo = getClayGeometry();
-  const mat = new THREE.MeshStandardMaterial({
-    vertexColors: true,
+  const skeleton = new THREE.Skeleton(bonesOrdered);
+
+  const slateMat = new THREE.MeshStandardMaterial({
+    color: '#36455a',
     roughness: 0.72,
     metalness: 0.04,
-    side: THREE.FrontSide,
   });
-  const body = new THREE.SkinnedMesh(geo, mat);
-  body.name = 'StudioClayBody';
-  body.frustumCulled = false;
-  root.add(body);
-  const skeleton = new THREE.Skeleton(bones);
-  body.bind(skeleton, new THREE.Matrix4());
+  const ivoryMat = new THREE.MeshStandardMaterial({
+    color: '#f2e6d8',
+    roughness: 0.68,
+    metalness: 0.03,
+  });
+  const browMat = new THREE.MeshStandardMaterial({
+    color: '#2d221c',
+    roughness: 0.62,
+    metalness: 0.02,
+  });
+  const scleraMat = new THREE.MeshStandardMaterial({
+    color: '#fafbfe',
+    roughness: 0.28,
+    metalness: 0.02,
+  });
+  const irisMat = new THREE.MeshStandardMaterial({
+    color: '#1e2f44',
+    roughness: 0.22,
+    metalness: 0.05,
+  });
+  const lipMat = new THREE.MeshStandardMaterial({
+    color: '#c99789',
+    roughness: 0.62,
+    metalness: 0.02,
+  });
 
-  const faceRig = buildFaceRig(bonesByName.get('mixamorigHead'), isB ? 0xffb36b : accent);
-  const trail = buildTrail(accent);
-  const getBone = (name) => bonesByName.get(name.startsWith('mixamorig') ? name : `mixamorig${name}`);
+  const sweaterMesh = new THREE.SkinnedMesh(sweaterGeom.clone(), slateMat);
+  sweaterMesh.name = 'SweaterBody';
+  sweaterMesh.frustumCulled = false;
+  root.add(sweaterMesh);
+  sweaterMesh.bind(skeleton, root.matrixWorld);
+
+  const handsNeckMesh = new THREE.SkinnedMesh(ivorySkinnedGeom.clone(), ivoryMat);
+  handsNeckMesh.name = 'HandsAndNeck';
+  handsNeckMesh.frustumCulled = false;
+  root.add(handsNeckMesh);
+  handsNeckMesh.bind(skeleton, root.matrixWorld);
+
+  // Sculpted Studio-Clay Head + Animated 3D Eyebrows + Gaze Eyes (parented to mixamorigHead)
+  const headBone = bonesByShort.get('Head');
+  const headRig = new THREE.Group();
+  headRig.position.set(0, 0.082, 0.020);
+  headBone.add(headRig);
+
+  // Cranium with gentle anatomical jaw taper
+  const craniumGeom = new THREE.SphereGeometry(1, 36, 28);
+  const cPos = craniumGeom.attributes.position;
+  for (let i = 0; i < cPos.count; i++) {
+    let x = cPos.getX(i), y = cPos.getY(i), z = cPos.getZ(i);
+    const jawTaper = y < 0 ? 1.0 + 0.24 * y : 1.0;
+    const chinDepth = y < 0 ? 1.0 + 0.12 * y : 1.0;
+    cPos.setXYZ(i, x * 0.094 * jawTaper, y * 0.120, z * 0.105 * chinDepth);
+  }
+  craniumGeom.computeVertexNormals();
+  const cranium = new THREE.Mesh(craniumGeom, ivoryMat);
+  headRig.add(cranium);
+
+  // Subtle sculpted ears
+  const earGeom = new THREE.SphereGeometry(1, 14, 12);
+  earGeom.scale(0.012, 0.026, 0.016);
+  for (const sgn of [-1, 1]) {
+    const ear = new THREE.Mesh(earGeom, ivoryMat);
+    ear.position.set(sgn * 0.092, -0.005, -0.004);
+    headRig.add(ear);
+  }
+
+  // Soft nose bridge & tip
+  const noseCurve = new THREE.LineCurve3(
+    new THREE.Vector3(0, 0.014, 0.096),
+    new THREE.Vector3(0, -0.022, 0.112)
+  );
+  const noseBridge = new THREE.Mesh(new THREE.TubeGeometry(noseCurve, 4, 0.0105, 12, false), ivoryMat);
+  const noseTip = new THREE.Mesh(new THREE.SphereGeometry(0.012, 14, 12), ivoryMat);
+  noseTip.position.set(0, -0.022, 0.112);
+  headRig.add(noseBridge, noseTip);
+
+  // Eyes + Gaze Irises
+  const eyes = [];
+  for (const sgn of [-1, 1]) {
+    const eyeGroup = new THREE.Group();
+    eyeGroup.position.set(sgn * 0.036, 0.010, 0.094);
+    const sclera = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), scleraMat);
+    sclera.scale.set(0.0165, 0.0135, 0.0095);
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), irisMat);
+    iris.scale.set(0.0088, 0.0088, 0.0048);
+    iris.position.set(0, 0, 0.0072);
+    eyeGroup.add(sclera, iris);
+    headRig.add(eyeGroup);
+    eyes.push({ sclera, iris });
+  }
+
+  // Articulated 5-Node 3D Eyebrow Assemblies (deformed live by CC20/CC21)
+  const browNodes = [];
+  const nodeSphereGeom = new THREE.SphereGeometry(1, 10, 8);
+  const segCylGeom = new THREE.CylinderGeometry(1, 1, 1, 10, 1, false);
+  for (const sgn of [-1, 1]) {
+    const joints = [];
+    const segs = [];
+    for (let k = 0; k < 6; k++) {
+      const r = 0.0070 - 0.0020 * (k / 5);
+      const sp = new THREE.Mesh(nodeSphereGeom, browMat);
+      sp.scale.setScalar(r);
+      headRig.add(sp);
+      joints.push({ mesh: sp, r });
+      if (k < 5) {
+        const cyl = new THREE.Mesh(segCylGeom, browMat);
+        headRig.add(cyl);
+        segs.push(cyl);
+      }
+    }
+    browNodes.push({ sgn, joints, segs });
+  }
+
+  // Subtle sculpted mouth
+  const mouthMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), lipMat);
+  mouthMesh.position.set(0, -0.050, 0.095);
+  mouthMesh.scale.set(0.022, 0.0042, 0.006);
+  headRig.add(mouthMesh);
+
+  const upY = new THREE.Vector3(0, 1, 0);
+  const tmpDir = new THREE.Vector3();
+  function updateFaceRig(expr, blink = 0, gazeX = 0, gazeY = 0) {
+    const raise = Math.max(0, expr?.browRaise || 0);
+    const furrow = Math.max(0, expr?.browFurrow || 0);
+    const mouth = Math.max(0, Math.min(1, expr?.mouthOpen || 0));
+
+    const openY = Math.max(0.0018, 0.0135 * (1 - 0.90 * blink - 0.22 * furrow + 0.18 * raise));
+    for (const { sclera, iris } of eyes) {
+      sclera.scale.set(0.0165, openY, 0.0095);
+      iris.visible = blink < 0.78;
+      iris.scale.set(0.0088, Math.min(0.0088, openY * 0.86), 0.0048);
+      iris.position.set(gazeX * 0.012, gazeY * 0.012, 0.0072);
+    }
+
+    for (const { sgn, joints, segs } of browNodes) {
+      for (let k = 0; k < 6; k++) {
+        const u = k / 5;
+        const bx = sgn * (0.013 + 0.045 * u - 0.007 * furrow * (1 - u));
+        const arch = Math.sin(u * Math.PI) * 0.0075;
+        const by = 0.034 + arch + 0.017 * raise * (1 - 0.20 * u) - 0.019 * furrow * (1 - 0.65 * u) + 0.006 * furrow * u;
+        const bz = 0.100 - 0.015 * Math.pow(u, 1.6) + 0.004 * furrow * (1 - u);
+        joints[k].mesh.position.set(bx, by, bz);
+      }
+      for (let k = 0; k < 5; k++) {
+        const pA = joints[k].mesh.position, pB = joints[k + 1].mesh.position;
+        tmpDir.subVectors(pB, pA);
+        const len = tmpDir.length() || 1e-4;
+        const cyl = segs[k];
+        cyl.position.addVectors(pA, pB).multiplyScalar(0.5);
+        cyl.quaternion.setFromUnitVectors(upY, tmpDir.divideScalar(len));
+        const rMid = 0.5 * (joints[k].r + joints[k + 1].r);
+        cyl.scale.set(rMid, len, rMid);
+      }
+    }
+
+    mouthMesh.position.y = -0.050 - 0.002 * furrow;
+    mouthMesh.scale.set(0.022 - 0.003 * mouth, 0.0042 + 0.0075 * mouth, 0.006);
+  }
+  updateFaceRig(null, 0, 0, 0);
+
+  // Optional 3D Dominant-Index Tapered Trajectory Ribbon (Stage B Expressive Legato)
+  // Uses a 6-sided 3D tubular mesh rather than gl.LINE_STRIP (which ANGLE clamps to 1px).
+  let trailLine = null;
+  const trailHistory = [];
+  const MAX_TRAIL = 22;
+  const TRAIL_SIDES = 6;
+  if (showTrail) {
+    const maxVerts = MAX_TRAIL * TRAIL_SIDES;
+    const maxTris = (MAX_TRAIL - 1) * TRAIL_SIDES * 2;
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(maxVerts * 3), 3));
+    geom.setAttribute('color', new THREE.BufferAttribute(new Float32Array(maxVerts * 3), 3));
+    const idxBuf = new Uint16Array(maxTris * 3);
+    let ptr = 0;
+    for (let r = 0; r < MAX_TRAIL - 1; r++) {
+      for (let j = 0; j < TRAIL_SIDES; j++) {
+        const jn = (j + 1) % TRAIL_SIDES;
+        const a = r * TRAIL_SIDES + j, d = r * TRAIL_SIDES + jn;
+        const b = (r + 1) * TRAIL_SIDES + j, c = (r + 1) * TRAIL_SIDES + jn;
+        idxBuf[ptr++] = a; idxBuf[ptr++] = d; idxBuf[ptr++] = b;
+        idxBuf[ptr++] = b; idxBuf[ptr++] = d; idxBuf[ptr++] = c;
+      }
+    }
+    geom.setIndex(new THREE.BufferAttribute(idxBuf, 1));
+    geom.setDrawRange(0, 0);
+    trailLine = new THREE.Mesh(
+      geom,
+      new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.84,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    trailLine.frustumCulled = false;
+  }
+
+  const updateTrail = (reset = false) => {
+    if (!trailLine) return;
+    if (reset) {
+      trailHistory.length = 0;
+      trailLine.geometry.setDrawRange(0, 0);
+      return;
+    }
+    const j2 = bonesByShort.get('RightHandIndex2');
+    const j3 = bonesByShort.get('RightHandIndex3');
+    if (!j2 || !j3) return;
+    root.updateMatrixWorld(true);
+    const p2 = j2.getWorldPosition(new THREE.Vector3());
+    const p3 = j3.getWorldPosition(new THREE.Vector3());
+    const tip = p3.clone().addScaledVector(p3.clone().sub(p2), 0.85);
+    if (trailHistory.length > 0 && tip.distanceToSquared(trailHistory[trailHistory.length - 1]) < 1e-7) {
+      // Keep steady ring history without collapsing tangents
+    }
+    trailHistory.push(tip);
+    if (trailHistory.length > MAX_TRAIL) trailHistory.shift();
+    const nPts = trailHistory.length;
+    if (nPts < 2) {
+      trailLine.geometry.setDrawRange(0, 0);
+      return;
+    }
+
+    const posAttr = trailLine.geometry.attributes.position;
+    const colAttr = trailLine.geometry.attributes.color;
+    const cTeal = new THREE.Color(0x3fd0c9);
+    const cAccent = new THREE.Color(accentHex);
+    const cTmp = new THREE.Color();
+    const tang = new THREE.Vector3();
+    const uAxis = new THREE.Vector3();
+    const vAxis = new THREE.Vector3();
+    const refUp = new THREE.Vector3(0, 1, 0);
+    const refX = new THREE.Vector3(1, 0, 0);
+
+    for (let i = 0; i < nPts; i++) {
+      const pPrev = trailHistory[Math.max(0, i - 1)];
+      const pNext = trailHistory[Math.min(nPts - 1, i + 1)];
+      tang.subVectors(pNext, pPrev);
+      if (tang.lengthSq() < 1e-8) tang.set(0, 0, 1);
+      else tang.normalize();
+      const upCand = Math.abs(tang.dot(refUp)) > 0.9 ? refX : refUp;
+      uAxis.crossVectors(upCand, tang).normalize();
+      vAxis.crossVectors(tang, uAxis).normalize();
+
+      const alpha = Math.pow(i / (nPts - 1), 1.5);
+      const rad = 0.0012 + 0.0042 * alpha;
+      cTmp.copy(cTeal).lerp(cAccent, alpha);
+
+      for (let j = 0; j < TRAIL_SIDES; j++) {
+        const ang = (2 * Math.PI * j) / TRAIL_SIDES;
+        const cs = Math.cos(ang), sn = Math.sin(ang);
+        const vx = trailHistory[i].x + rad * (cs * uAxis.x + sn * vAxis.x);
+        const vy = trailHistory[i].y + rad * (cs * uAxis.y + sn * vAxis.y);
+        const vz = trailHistory[i].z + rad * (cs * uAxis.z + sn * vAxis.z);
+        const vi = i * TRAIL_SIDES + j;
+        posAttr.setXYZ(vi, vx, vy, vz);
+        colAttr.setXYZ(vi, cTmp.r, cTmp.g, cTmp.b);
+      }
+    }
+    posAttr.needsUpdate = true;
+    colAttr.needsUpdate = true;
+    trailLine.geometry.setDrawRange(0, (nPts - 1) * TRAIL_SIDES * 6);
+  };
 
   return {
     root,
     skeleton,
-    trailLine: trail.trailLine,
-    updateTrail(jumped = false) {
-      trail.updateTrail(root, getBone, jumped);
-    },
-    updateFaceRig(expression, blink = 0, gazeX = 0, gazeY = 0) {
-      faceRig.update(expression, blink, gazeX, gazeY);
-    },
+    bonesByShort,
+    bonesOrdered,
+    sweaterMesh,
+    handsNeckMesh,
+    headRig,
+    updateFaceRig,
+    trailLine,
+    updateTrail,
   };
 }

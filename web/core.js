@@ -1,18 +1,18 @@
 // Shared SignMIDI avatar runtime: .smid parser, rest-pose-aware retargeting,
-// Channel A biomechanics + Channel B Studio-Clay face rig (studio_avatar.js).
+// Channel A biomechanics + Channel B Studio-Clay 3D face rig (studio_avatar.js).
 import * as THREE from 'three';
 import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/libs/meshopt_decoder.module.js';
-import { compileUtterance } from './vendor/sign-language.js';
+import { compileUtterance, restingPose, solveArm, handshapeLocals } from './vendor/sign-language.js';
 import { buildStudioAvatarInstance } from './studio_avatar.js';
 
-export { THREE, compileUtterance };
+export { THREE, compileUtterance, restingPose, solveArm, handshapeLocals };
 
 export const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
 
-// The avatar is now a procedural seamless Studio-Clay SkinnedMesh built on the
-// same canonical Mixamo rest skeleton; only mocap clips are loaded as GLBs.
+// The avatar is a procedural seamless Studio-Clay SkinnedMesh built directly on
+// the canonical Mixamo signing rest skeleton; only mocap clips load as GLBs.
 export const AVATAR_IS_MIXAMO = true;
 
 // Real ASL mocap clips (StudioGalt CC0), Mixamo skeleton
@@ -102,7 +102,7 @@ export async function parseSMID(buffer) {
 }
 
 // ---------------------------------------------------------------------------
-// Rest-pose-aware retargeting: Mixamo mocap -> A-pose CC0 signer rig
+// Rest-pose-aware retargeting: Mixamo mocap -> canonical Studio-Clay rig
 // ---------------------------------------------------------------------------
 export function restInfo(root) {
   root.updateMatrixWorld(true);
@@ -173,10 +173,7 @@ export function activeDuration(clip) {
 
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 
-// Compiled words carry full torso tracks but much less natural sway than mocap.
-// Add a small 2°-4° forward weight shift + breathing micro-motion so they blend
-// seamlessly with adjacent StudioGalt optical captures.
-function addCompiledTorsoMotion(clip, dstInfo) {
+function addCompiledTorsoMotion(clip) {
   const dur = clip.duration;
   const leanSpec = [
     ['Spine', 0.052, 0.008, 0.0],
@@ -228,7 +225,7 @@ function makePoseRig(info) {
 
 // Direct track interpolants: never go through AnimationMixer / PropertyMixer.
 // PropertyMixer's dirty cache skips writing when adjacent keyframes are equal
-// (static hold plateau), which would leave a reset bone in T-pose.
+// (static hold plateau), which would leave a reset bone stuck in T-pose.
 function interpolantsFor(clip, resolveBone) {
   const list = [];
   for (const track of clip.tracks) {
@@ -271,13 +268,15 @@ export function bakePhraseClip(segments, { durationSec, ppqn, sampleRate = 60, p
 
   const startPoses = segments.map((s) => s.clip ? sample(s.clip, s.uStart) : restValues);
   const endPoses = segments.map((s) => s.clip ? sample(s.clip, s.uEnd) : restValues);
-  const relaxedPose = endPoses[endPoses.length - 1].map((qEnd, i) => qEnd.clone().slerp(restValues[i], 0.35));
+  // Smoothly return 85% toward the opening signing stance over the tail so loop wrap is seamless
+  // (never slerp toward restValues, which is horizontal T-pose!).
+  const relaxedPose = endPoses[endPoses.length - 1].map((qEnd, i) => qEnd.clone().slerp(startPoses[0][i], 0.85));
 
   const count = Math.max(1, Math.ceil(durationSec * sampleRate));
   const times = new Float32Array(count + 1);
   const valuesByName = new Map(names.map((n) => [n, new Float32Array((count + 1) * 4)]));
   const tailStart = segments[segments.length - 1].endTick;
-  const tailSec = 0.4 * ppqn;
+  const tailTicks = Math.max(1, durationSec * ppqn - tailStart);
   const prevQuats = names.map(() => new THREE.Quaternion());
 
   for (let k = 0; k <= count; k++) {
@@ -299,10 +298,10 @@ export function bakePhraseClip(segments, { durationSec, ppqn, sampleRate = 60, p
       if (prevIdx >= 0 && nextIdx < segments.length) {
         const a = segments[prevIdx], b = segments[nextIdx];
         const p = Math.max(0, Math.min(1, (tick - a.endTick) / Math.max(1, b.startTick - a.endTick)));
-        const s = p * p * (3 - 2 * p); // cubic smoothstep
+        const s = p * p * (3 - 2 * p);
         pose = endPoses[prevIdx].map((qa, i) => qa.clone().slerp(startPoses[nextIdx][i], s));
       } else if (prevIdx >= 0) {
-        const p = Math.max(0, Math.min(1, (tick - tailStart) / Math.max(1, tailSec)));
+        const p = Math.max(0, Math.min(1, (tick - tailStart) / tailTicks));
         const s = p * p * (3 - 2 * p);
         pose = endPoses[prevIdx].map((qEnd, i) => qEnd.clone().slerp(relaxedPose[i], s));
       } else {
@@ -313,7 +312,6 @@ export function bakePhraseClip(segments, { durationSec, ppqn, sampleRate = 60, p
     for (let i = 0; i < names.length; i++) {
       const arr = valuesByName.get(names[i]);
       q.copy(pose[i]);
-      // Enforce quaternion hemisphere continuity between adjacent frames.
       if (k > 0 && q.dot(prevQuats[i]) < 0) q.set(-q.x, -q.y, -q.z, -q.w);
       prevQuats[i].copy(q);
       arr[k * 4] = q.x;
@@ -329,8 +327,7 @@ export function bakePhraseClip(segments, { durationSec, ppqn, sampleRate = 60, p
 
 // Authentic 2-handed symmetrical ASL GO (SignType=2): sample the dominant-hand
 // forward stroke from YOU.glb over u=[0.18..0.72] and mirror mixamorigRight*
-// arm/hand quaternions onto mixamorigLeft* via (x, -y, -z, w) — the YZ-plane
-// reflection in Mixamo space — so both hands travel forward together.
+// arm/hand quaternions onto mixamorigLeft* via (x, -y, -z, w) across the YZ plane.
 async function buildSymmetricalGO() {
   const gltf = await loader.loadAsync(MOCAP.YOU);
   if (!mixamoRestInfo) mixamoRestInfo = restInfo(gltf.scene);
@@ -353,11 +350,12 @@ async function buildSymmetricalGO() {
   const valuesByName = new Map(names.map((n) => [n, new Float32Array((frames + 1) * 4)]));
   const prevQuats = names.map(() => new THREE.Quaternion());
   const q = new THREE.Quaternion();
+  const leanQ = new THREE.Quaternion();
   const times = new Float32Array(frames + 1);
 
   for (let k = 0; k <= frames; k++) {
     const p = k / frames;
-    times[k] = p;
+    times[k] = p * 1.2;
     const u = uStart + (uEnd - uStart) * p;
     for (let i = 0; i < names.length; i++) rig.nodes.get(names[i]).quaternion.copy(restValues[i]);
     applyInterpolants(interpolants, Math.max(0, Math.min(src.duration - 0.0001, u * src.duration)));
@@ -370,6 +368,11 @@ async function buildSymmetricalGO() {
         const node = rig.nodes.get(leftName);
         if (node) node.quaternion.set(qRight.x, -qRight.y, -qRight.z, qRight.w);
       }
+    }
+    const sp1 = rig.nodes.get('mixamorigSpine1');
+    if (sp1) {
+      leanQ.setFromAxisAngle(X_AXIS, 0.06 * Math.sin(Math.PI * p));
+      sp1.quaternion.multiply(leanQ);
     }
 
     for (let i = 0; i < names.length; i++) {
@@ -384,7 +387,7 @@ async function buildSymmetricalGO() {
     }
   }
   const tracksOut = names.map((n) => new THREE.QuaternionKeyframeTrack(`${n}.quaternion`, times, valuesByName.get(n)));
-  return { clip: new THREE.AnimationClip('GO-symmetric', 1, tracksOut), source: 'CC0 mocap · 2-handed symmetrical' };
+  return { clip: new THREE.AnimationClip('GO-symmetric', 1.2, tracksOut), source: 'CC0 mocap · 2-handed symmetrical' };
 }
 
 export async function getClipForGloss(gloss) {
@@ -425,12 +428,8 @@ export async function getClipForGloss(gloss) {
         if (!track.name.startsWith('mixamorig')) track.name = 'mixamorig' + track.name;
       }
     }
-    if (!mixamoRestInfo) {
-      const ref = await loader.loadAsync(MOCAP.YOU);
-      mixamoRestInfo = restInfo(ref.scene);
-    }
-    retargetQuaternions(parsed, mixamoRestInfo, dstRestInfo);
-    addCompiledTorsoMotion(parsed, dstRestInfo);
+    // compileUtterance already emits canonical Mixamo rest-space quaternions!
+    addCompiledTorsoMotion(parsed);
     const source = signed.length ? 'Anatomical compiler' : `Fingerspell ${spelled.join('-')}`;
     return { clip: parsed, source };
   })();
@@ -475,7 +474,7 @@ export function applyBiomechanics(root, boneByName) {
 }
 
 // ---------------------------------------------------------------------------
-// Unified humanoid avatar: Channel A (Mixamo bones) + Channel B (ARKit morphs)
+// Unified Studio-Clay Interpreter: Channel A (LBS bones) + Channel B (3D Face)
 // ---------------------------------------------------------------------------
 function gradientBackground() {
   const c = document.createElement('canvas');
@@ -483,7 +482,7 @@ function gradientBackground() {
   const ctx = c.getContext('2d');
   const g = ctx.createLinearGradient(0, 0, 0, 256);
   g.addColorStop(0, '#2c3a4d');
-  g.addColorStop(1, '#1a2230');
+  g.addColorStop(1, '#19212f');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 4, 256);
   const tex = new THREE.CanvasTexture(c);
@@ -503,17 +502,16 @@ export async function createAvatar(container, accent, loadLabel) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   container.appendChild(renderer.domElement);
 
-  // Soft 3-point studio lighting: hemisphere fills eye sockets to avoid the
-  // harsh dark shadows that make brow grammar look angry/uncanny.
-  scene.add(new THREE.HemisphereLight(0xddeeff, 0x222a38, 1.1));
-  scene.add(new THREE.AmbientLight(0xffffff, 0.25));
-  const key = new THREE.DirectionalLight(0xfff1e0, 1.35);
-  key.position.set(1.2, 2.2, 2.4);
+  // Studio 3-point + hemisphere lighting matching our reference Studio-Clay render
+  scene.add(new THREE.HemisphereLight(0xe0efff, 0x2e384d, 1.15));
+  scene.add(new THREE.AmbientLight(0xffffff, 0.24));
+  const key = new THREE.DirectionalLight(0xfff2e3, 1.35);
+  key.position.set(1.2, 2.1, 2.5);
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0xc5dcff, 0.55);
-  fill.position.set(-1.8, 1.2, 1.6);
+  const fill = new THREE.DirectionalLight(0xc4dcff, 0.52);
+  fill.position.set(-1.8, 1.1, 1.6);
   scene.add(fill);
-  const rim = new THREE.DirectionalLight(accent, 0.35);
+  const rim = new THREE.DirectionalLight(accent, 0.42);
   rim.position.set(-1.4, 1.6, -1.2);
   scene.add(rim);
 
@@ -522,14 +520,12 @@ export async function createAvatar(container, accent, loadLabel) {
   scene.add(root);
   if (studio.trailLine) scene.add(studio.trailLine);
   if (!dstRestInfo.size) dstRestInfo = restInfo(root);
-  const bones = [];
-  root.traverse((o) => {
-    if (o.isBone) bones.push(o);
-  });
+
+  const bones = studio.bonesOrdered;
+  const naturalIdleLocals = restingPose().local;
   const interpCache = new Map();
   const bone = (name) =>
-    root.getObjectByName(`mixamorig${name}`) ||
-    root.getObjectByName(`mixamorig:${name}`) ||
+    studio.bonesByShort.get(name.replace(/^mixamorig:?/, '')) ||
     root.getObjectByName(name);
   const headBone = bone('Head');
   const neckBone = bone('Neck');
@@ -560,6 +556,13 @@ export async function createAvatar(container, accent, loadLabel) {
     }
   }
 
+  function applyNaturalIdle() {
+    for (const [short, qArr] of naturalIdleLocals.entries()) {
+      const b = studio.bonesByShort.get(short);
+      if (b) b.quaternion.set(qArr[0], qArr[1], qArr[2], qArr[3]);
+    }
+  }
+
   function updateIdle(nowSec, dt) {
     if (blinkStart < 0 && nowSec >= nextBlink) blinkStart = nowSec;
     let blink = 0;
@@ -570,8 +573,6 @@ export async function createAvatar(container, accent, loadLabel) {
     }
     if (spine2Bone) spine2Bone.rotation.x += Math.sin(nowSec * 1.7) * 0.012;
 
-    // Eye gaze follows the dominant hand in signing space plus subtle
-    // physiological micro-saccades every 1.5–2.5 s.
     const head = bone('Head');
     const hand = bone('RightHand');
     let gazeX = 0, gazeY = 0;
@@ -621,14 +622,13 @@ export async function createAvatar(container, accent, loadLabel) {
     const jumped = Math.abs(time - lastPoseTime) > 0.25;
     lastPoseTime = time;
 
-    const key = poseKey ?? (clip ? clip.uuid : null);
+    const key = poseKey ?? (clip ? clip.uuid : 'idle');
     if (key !== activeKey) {
       fadeFrom = lastPose;
       fadeStart = nowSec;
       activeKey = key;
     }
-    // Deterministic per-frame baseline: never let shoulder/spine/head offsets
-    // accumulate across frames when a clip lacks those tracks.
+
     resetToRest();
     if (clip) {
       let list = interpCache.get(clip.uuid);
@@ -637,6 +637,8 @@ export async function createAvatar(container, accent, loadLabel) {
         interpCache.set(clip.uuid, list);
       }
       applyInterpolants(list, Math.max(0, Math.min(clip.duration - 0.0001, time)));
+    } else if (!modifier) {
+      applyNaturalIdle();
     }
 
     if (fadeFrom && fadeStart >= 0) {
@@ -655,17 +657,15 @@ export async function createAvatar(container, accent, loadLabel) {
     const face = updateIdle(nowSec, dt);
     if (expression) {
       if (headBone) {
-        headBone.rotation.x += expression.browFurrow * 0.04 - expression.browRaise * 0.03;
+        headBone.rotation.x += expression.browFurrow * 0.06 - expression.browRaise * 0.04;
         headBone.rotation.y += expression.headYaw;
       }
       if (neckBone) {
-        neckBone.rotation.x += expression.browFurrow * 0.02;
+        neckBone.rotation.x += expression.browFurrow * 0.03;
         neckBone.rotation.y += expression.headYaw * 0.35;
       }
     }
 
-    // Frame-rate-independent exponential quaternion damping: muscle inertia
-    // across transitions between mocap and compiled signs (relaxed on seek).
     const scale = jumped ? 4 : 1;
     for (const b of bones) {
       let q = smoothedPose.get(b);
