@@ -1050,16 +1050,17 @@ export function buildStudioAvatarInstance(accentHex = 0xff9d4c, showTrail = fals
       uAxis.crossVectors(upCand, tang).normalize();
       vAxis.crossVectors(tang, uAxis).normalize();
 
-      const alpha = Math.pow(i / (nPts - 1), 1.5);
-      const rad = 0.0012 + 0.0042 * alpha;
+      const alpha = Math.pow(i / (nPts - 1), 1.3);
+      const taperEnd = i === nPts - 1 ? 0.55 : 1.0;
+      const rad = (0.0014 + 0.0038 * alpha) * taperEnd;
       cTmp.copy(cTeal).lerp(cAccent, alpha);
 
       for (let j = 0; j < TRAIL_SIDES; j++) {
         const ang = (2 * Math.PI * j) / TRAIL_SIDES;
         const cs = Math.cos(ang), sn = Math.sin(ang);
-        const vx = trailHistory[i].x + rad * (cs * uAxis.x + sn * vAxis.x);
-        const vy = trailHistory[i].y + rad * (cs * uAxis.y + sn * vAxis.y);
-        const vz = trailHistory[i].z + rad * (cs * uAxis.z + sn * vAxis.z);
+        const vx = cleanPts[i].x + rad * (cs * uAxis.x + sn * vAxis.x);
+        const vy = cleanPts[i].y + rad * (cs * uAxis.y + sn * vAxis.y);
+        const vz = cleanPts[i].z + rad * (cs * uAxis.z + sn * vAxis.z);
         const vi = i * TRAIL_SIDES + j;
         posAttr.setXYZ(vi, vx, vy, vz);
         colAttr.setXYZ(vi, cTmp.r, cTmp.g, cTmp.b);
