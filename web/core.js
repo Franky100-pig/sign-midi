@@ -1,18 +1,19 @@
 // Shared SignMIDI avatar runtime: .smid parser, rest-pose-aware retargeting,
-// Channel A biomechanics + Channel B ARKit 52 blendshape driver.
+// Channel A biomechanics + Channel B Studio-Clay face rig (studio_avatar.js).
 import * as THREE from 'three';
 import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/libs/meshopt_decoder.module.js';
-import { clone as cloneSkeleton } from './vendor/utils/SkeletonUtils.js';
 import { compileUtterance } from './vendor/sign-language.js';
+import { buildStudioAvatarInstance } from './studio_avatar.js';
 
 export { THREE, compileUtterance };
 
 export const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
 
-export const AVATAR_URL = './assets/signer.glb';
-export const AVATAR_IS_MIXAMO = true; // signer.glb uses canonical Mixamo bone names (mixamorig:...)
+// The avatar is now a procedural seamless Studio-Clay SkinnedMesh built on the
+// same canonical Mixamo rest skeleton; only mocap clips are loaded as GLBs.
+export const AVATAR_IS_MIXAMO = true;
 
 // Real ASL mocap clips (StudioGalt CC0), Mixamo skeleton
 export const MOCAP = {
@@ -438,38 +439,6 @@ export async function getClipForGloss(gloss) {
 }
 
 // ---------------------------------------------------------------------------
-// Channel B: ARKit 52 blendshape mapping (.smid CH3 -> morphTargetInfluences)
-// ---------------------------------------------------------------------------
-const EXPRESSION_MORPHS = [
-  'browInnerUp', 'browOuterUpLeft', 'browOuterUpRight',
-  'browDownLeft', 'browDownRight',
-  'eyeWideLeft', 'eyeWideRight', 'eyeSquintLeft', 'eyeSquintRight',
-  'eyeBlinkLeft', 'eyeBlinkRight',
-  'jawOpen', 'mouthFunnel',
-];
-
-export function applyARKitExpression(expression, setMorph) {
-  for (const name of EXPRESSION_MORPHS) {
-    if (name !== 'eyeBlinkLeft' && name !== 'eyeBlinkRight') setMorph(name, 0);
-  }
-  if (!expression) return;
-  const raise = Math.max(0, expression.browRaise || 0);
-  const furrow = Math.max(0, expression.browFurrow || 0);
-  const mouth = Math.max(0, Math.min(1, expression.mouthOpen || 0));
-  setMorph('browInnerUp', raise);
-  setMorph('browOuterUpLeft', raise * 0.85);
-  setMorph('browOuterUpRight', raise * 0.85);
-  setMorph('eyeWideLeft', raise * 0.3);
-  setMorph('eyeWideRight', raise * 0.3);
-  setMorph('browDownLeft', furrow);
-  setMorph('browDownRight', furrow);
-  setMorph('eyeSquintLeft', furrow * 0.4);
-  setMorph('eyeSquintRight', furrow * 0.4);
-  setMorph('jawOpen', mouth * 0.7);
-  setMorph('mouthFunnel', mouth * 0.3);
-}
-
-// ---------------------------------------------------------------------------
 // Channel A biomechanics: forearm twist sharing + shoulder/spine coupling
 // ---------------------------------------------------------------------------
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -522,64 +491,12 @@ function gradientBackground() {
   return tex;
 }
 
-// Studio-clay mannequin palette: dark slate "interpreter shirt", warm ivory
-// hands + head so finger grammar and brow grammar stay high contrast.
-function styleStudioMaterials(root) {
-  const ivory = new THREE.Color('#f0e4d6');
-  const slate = new THREE.Color('#334155');
-  root.traverse((o) => {
-    if (!o.isMesh) return;
-    const name = o.name || '';
-    if (name === 'Body' && o.isSkinnedMesh) {
-      // GLTFLoader renames JOINTS_0/WEIGHTS_0 to skinIndex/skinWeight.
-      const joints = o.geometry.getAttribute('skinIndex') || o.geometry.getAttribute('JOINTS_0');
-      const weights = o.geometry.getAttribute('skinWeight') || o.geometry.getAttribute('WEIGHTS_0');
-      const skinnedBones = o.skeleton?.bones || [];
-      const count = o.geometry.getAttribute('position').count;
-      const colors = new Float32Array(count * 3);
-      const c = new THREE.Color();
-      if (joints && weights) {
-        // InterleavedBufferAttribute: use component accessors, not .array[i*4+k].
-        const getJ = ['getX', 'getY', 'getZ', 'getW'].map((fn) => joints[fn].bind(joints));
-        const getW = ['getX', 'getY', 'getZ', 'getW'].map((fn) => weights[fn].bind(weights));
-        for (let i = 0; i < count; i++) {
-          let handWeight = 0;
-          for (let k = 0; k < 4; k++) {
-            const bname = skinnedBones[getJ[k](i)]?.name || '';
-            if (bname.includes('Hand')) handWeight += getW[k](i);
-          }
-          const t = Math.max(0, Math.min(1, (handWeight - 0.15) / 0.55));
-          const s = t * t * (3 - 2 * t);
-          c.copy(slate).lerp(ivory, s);
-          colors[i * 3] = c.r;
-          colors[i * 3 + 1] = c.g;
-          colors[i * 3 + 2] = c.b;
-        }
-        o.geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-        o.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.04 });
-      } else {
-        o.material = new THREE.MeshStandardMaterial({ color: slate, roughness: 0.72, metalness: 0.04 });
-      }
-    } else if (name === 'Head') {
-      o.material = new THREE.MeshStandardMaterial({ color: ivory, roughness: 0.72, metalness: 0.04 });
-    } else if (name === 'Eyes') {
-      o.material = new THREE.MeshStandardMaterial({
-        map: o.material?.map ?? null, color: '#ffffff', roughness: 0.35, metalness: 0.02,
-      });
-    } else if (name === 'Teeth' || name === 'Tongue') {
-      o.material = new THREE.MeshStandardMaterial({ color: '#ddd6cc', roughness: 0.6, metalness: 0.02 });
-    } else {
-      o.material = new THREE.MeshStandardMaterial({ color: '#263243', roughness: 0.75, metalness: 0.04 });
-    }
-  });
-}
-
-export async function createAvatar(container, accent, loadLabel, avatarGltf) {
+export async function createAvatar(container, accent, loadLabel) {
   const scene = new THREE.Scene();
   scene.background = gradientBackground();
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 20);
-  camera.position.set(0, 1.35, 2.95);
-  camera.lookAt(0, 1.10, 0);
+  camera.position.set(0, 1.45, 2.06);
+  camera.lookAt(0, 1.37, 0.04);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -600,27 +517,15 @@ export async function createAvatar(container, accent, loadLabel, avatarGltf) {
   rim.position.set(-1.4, 1.6, -1.2);
   scene.add(rim);
 
-  const floor = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.70, 0.70, 0.02, 40),
-    new THREE.MeshStandardMaterial({ color: '#263243', roughness: 0.9 })
-  );
-  floor.position.set(0, 0.01, 0);
-  scene.add(floor);
-
-  const gltf = avatarGltf;
-  const root = cloneSkeleton(gltf.scene);
-  styleStudioMaterials(root);
+  const studio = buildStudioAvatarInstance(accent, accent === 0xff9d4c);
+  const root = studio.root;
+  scene.add(root);
+  if (studio.trailLine) scene.add(studio.trailLine);
   if (!dstRestInfo.size) dstRestInfo = restInfo(root);
-  const morphMeshes = [];
   const bones = [];
   root.traverse((o) => {
     if (o.isBone) bones.push(o);
-    if (!o.isMesh) return;
-    o.castShadow = false;
-    o.frustumCulled = false;
-    if (o.morphTargetDictionary && o.morphTargetInfluences) morphMeshes.push(o);
   });
-  scene.add(root);
   const interpCache = new Map();
   const bone = (name) =>
     root.getObjectByName(`mixamorig${name}`) ||
@@ -629,14 +534,6 @@ export async function createAvatar(container, accent, loadLabel, avatarGltf) {
   const headBone = bone('Head');
   const neckBone = bone('Neck');
   const spine2Bone = bone('Spine2');
-
-  function setMorph(name, value) {
-    const v = Math.max(0, Math.min(1, value));
-    for (const mesh of morphMeshes) {
-      const idx = mesh.morphTargetDictionary[name];
-      if (idx !== undefined) mesh.morphTargetInfluences[idx] = v;
-    }
-  }
 
   let nextBlink = 2.2 + Math.random() * 2.0;
   let blinkStart = -1;
@@ -671,19 +568,18 @@ export async function createAvatar(container, accent, loadLabel, avatarGltf) {
       if (p >= 1) { blinkStart = -1; nextBlink = nowSec + 3 + Math.random() * 2; }
       else blink = Math.sin(p * Math.PI);
     }
-    setMorph('eyeBlinkLeft', blink);
-    setMorph('eyeBlinkRight', blink);
     if (spine2Bone) spine2Bone.rotation.x += Math.sin(nowSec * 1.7) * 0.012;
 
-    // Eye gaze follows the dominant hand height (~25% of ARKit eye range)
-    // plus subtle physiological micro-saccades every 1.5–2.5 s.
+    // Eye gaze follows the dominant hand in signing space plus subtle
+    // physiological micro-saccades every 1.5–2.5 s.
     const head = bone('Head');
     const hand = bone('RightHand');
-    let gazeY = 0;
+    let gazeX = 0, gazeY = 0;
     if (head && hand) {
       root.updateMatrixWorld(true);
       const hp = head.getWorldPosition(new THREE.Vector3());
       const wp = hand.getWorldPosition(new THREE.Vector3());
+      gazeX = Math.max(-0.25, Math.min(0.25, (wp.x - hp.x) * 0.35));
       gazeY = Math.max(-0.25, Math.min(0.25, (wp.y - hp.y) * 0.25));
     }
     if (nowSec >= nextSaccade) {
@@ -694,15 +590,7 @@ export async function createAvatar(container, accent, loadLabel, avatarGltf) {
     const sa = 1 - Math.exp(-9 * dt);
     saccadeX += (targetSaccadeX - saccadeX) * sa;
     saccadeY += (targetSaccadeY - saccadeY) * sa;
-    const vy = gazeY + saccadeY;
-    setMorph('eyeLookUpLeft', Math.max(0, vy));
-    setMorph('eyeLookUpRight', Math.max(0, vy));
-    setMorph('eyeLookDownLeft', Math.max(0, -vy));
-    setMorph('eyeLookDownRight', Math.max(0, -vy));
-    setMorph('eyeLookOutLeft', Math.max(0, saccadeX));
-    setMorph('eyeLookOutRight', Math.max(0, saccadeX));
-    setMorph('eyeLookInLeft', Math.max(0, -saccadeX));
-    setMorph('eyeLookInRight', Math.max(0, -saccadeX));
+    return { blink, gazeX: gazeX + saccadeX, gazeY: gazeY + saccadeY };
   }
 
   document.getElementById(loadLabel)?.remove();
@@ -764,8 +652,7 @@ export async function createAvatar(container, accent, loadLabel, avatarGltf) {
 
     if (modifier) modifier(bone, nowSec);
     applyBiomechanics(root, bone);
-    updateIdle(nowSec, dt);
-    applyARKitExpression(expression, setMorph);
+    const face = updateIdle(nowSec, dt);
     if (expression) {
       if (headBone) {
         headBone.rotation.x += expression.browFurrow * 0.04 - expression.browRaise * 0.03;
@@ -791,6 +678,8 @@ export async function createAvatar(container, accent, loadLabel, avatarGltf) {
       q.slerp(b.quaternion, alpha);
       b.quaternion.copy(q);
     }
+    studio.updateFaceRig(expression, face.blink, face.gazeX, face.gazeY);
+    if (studio.trailLine) studio.updateTrail(jumped);
     lastPose = snapshot();
     renderer.render(scene, camera);
   }
