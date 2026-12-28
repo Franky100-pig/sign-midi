@@ -168,3 +168,71 @@ function describeNMF(score, note) {
   };
 }
 
+function renderCatalog() {
+  const pillsEl = $('cat-pills');
+  const listEl = $('ex-list');
+
+  if (mode === 'words') {
+    pillsEl.style.display = 'flex';
+    pillsEl.innerHTML = '';
+    for (const cat of CATEGORIES) {
+      const btn = document.createElement('button');
+      btn.className = 'pill' + (cat === activeCategory ? ' active' : '');
+      btn.textContent = cat;
+      btn.onclick = () => {
+        activeCategory = cat;
+        renderCatalog();
+      };
+      pillsEl.appendChild(btn);
+    }
+
+    const filtered = activeCategory === 'All'
+      ? WORKED_WORDS
+      : WORKED_WORDS.filter((w) => w.category === activeCategory);
+    $('lib-count').textContent = `${filtered.length} words`;
+    listEl.innerHTML = '';
+
+    for (const item of filtered) {
+      const btn = document.createElement('button');
+      btn.className = 'ex-item' + (item.id === activeItem.id ? ' active' : '');
+      const pairHtml = item.pairBadge ? `<span class="pair-tag">${item.pairBadge}</span>` : '';
+      btn.innerHTML = `
+        <div class="ex-top">
+          <span>${item.gloss}</span>
+          <span style="font-weight:400;color:var(--muted);">— ${item.english}</span>
+          <span class="ex-bytes">${item.byteLen} B</span>
+        </div>
+        <div class="ex-sub">
+          <span>${item.zh}</span>
+          ${pairHtml}
+        </div>
+      `;
+      btn.onclick = () => selectExample(item);
+      listEl.appendChild(btn);
+    }
+  } else {
+    pillsEl.style.display = 'none';
+    $('lib-count').textContent = `${WORKED_SENTENCES.length} sentences`;
+    listEl.innerHTML = '';
+
+    for (const item of WORKED_SENTENCES) {
+      const btn = document.createElement('button');
+      btn.className = 'ex-item' + (item.id === activeItem.id ? ' active' : '');
+      btn.innerHTML = `
+        <div class="ex-top">
+          <span>${item.english}</span>
+          <span class="ex-bytes">${item.byteLen} B</span>
+        </div>
+        <div class="ex-sub">
+          <span style="font-family:ui-monospace,monospace;color:var(--blue);">${item.glossTitle}</span>
+          <span class="pair-tag">${item.grammarTag}</span>
+        </div>
+        <div class="ex-sub"><span>${item.zh}</span></div>
+      `;
+      btn.onclick = () => selectExample(item);
+      listEl.appendChild(btn);
+    }
+  }
+}
+
+function updateInspector(noteIdx) {
