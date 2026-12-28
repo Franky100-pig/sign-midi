@@ -598,7 +598,6 @@ export async function createAvatar(container, accent, loadLabel, options = {}) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   container.appendChild(renderer.domElement);
 
-  // Studio 3-point + hemisphere lighting matching our reference Studio-Clay render
   scene.add(new THREE.HemisphereLight(0xe0efff, 0x2e384d, 1.15));
   scene.add(new THREE.AmbientLight(0xffffff, 0.24));
   const key = new THREE.DirectionalLight(0xfff2e3, 1.35);
@@ -611,7 +610,8 @@ export async function createAvatar(container, accent, loadLabel, options = {}) {
   rim.position.set(-1.4, 1.6, -1.2);
   scene.add(rim);
 
-  const studio = buildStudioAvatarInstance(accent, accent === 0xff9d4c);
+  const wantTrail = options?.showTrail ?? (accent === 0xff9d4c);
+  const studio = buildStudioAvatarInstance(accent, wantTrail);
   const root = studio.root;
   scene.add(root);
   if (studio.trailLine) scene.add(studio.trailLine);
