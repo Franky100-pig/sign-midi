@@ -542,3 +542,178 @@ function buildSentenceScore(items, customCCFn) {
   };
 }
 
+export const WORKED_SENTENCES = [
+  {
+    id: 's-nice-meet-you',
+    english: 'Hello, nice to meet you!',
+    zh: '你好，很高兴认识你！',
+    glossTitle: 'HELLO → NICE → MEET → YOU',
+    grammarTag: '4-Word Legato Greeting',
+    choreography: 'Salutes from the temple (HELLO) → glides into chest space as flat palm slides across base palm (NICE) → raises two upright index fingers together (MEET) → points warmly to the addressee (YOU).',
+    insight: 'Demonstrates airborne legato coarticulation across 4 consecutive signs (switching 1-handed → 2H asymmetrical → 2H symmetrical → 1-handed) without ever dropping the hands to the hips!',
+    score: buildSentenceScore(
+      [
+        { gloss: 'HELLO', duration: 360, gapAfter: 52 },
+        { gloss: 'NICE', duration: 340, gapAfter: 48 },
+        { gloss: 'MEET', duration: 360, gapAfter: 48 },
+        { gloss: 'YOU', duration: 360, hold_pct: 40 },
+      ],
+      (notes, end) => [
+        { tick: 0, cc_number: 20, value: 72 },
+        { tick: notes[1].tick_on + 120, cc_number: 20, value: 88 },
+        { tick: end, cc_number: 20, value: 74 },
+        { tick: 0, cc_number: 21, value: 64 },
+        { tick: end, cc_number: 21, value: 64 },
+      ]
+    ),
+  },
+  {
+    id: 's-you-go-where',
+    english: 'Where are you going?',
+    zh: '你要去哪儿？（特殊疑问句）',
+    glossTitle: 'IX-2 → GO → WHERE?',
+    grammarTag: 'Wh-Question · CC21 Brow Furrow',
+    choreography: 'Points to addressee (IX-2) → sweeps both index fingers forward in symmetrical arc (GO) → wags upright index finger with deep Wh-question brow furrow (WHERE?).',
+    insight: 'Flagship ASL Wh-question syntax: question word moves to clause-final position while CH3 CC21 ramps to 118 (furrowed brows + slight forward head tilt). Toggle NMF OFF to see how flat Gen-1 loses the question!',
+    score: buildSentenceScore(
+      [
+        { gloss: 'IX-2', code: 'IX_2', duration: 330, gapAfter: 50, velocity: 68 },
+        { gloss: 'GO', duration: 360, gapAfter: 50, velocity: 86 },
+        { gloss: 'WHERE', duration: 400, hold_pct: 40, velocity: 80 },
+      ],
+      (notes, end) => [
+        { tick: 0, cc_number: 21, value: 64 },
+        { tick: notes[1].tick_on + 180, cc_number: 21, value: 78 },
+        { tick: notes[2].tick_on + 40, cc_number: 21, value: 116 },
+        { tick: notes[2].tick_on + 240, cc_number: 21, value: 118 },
+        { tick: end, cc_number: 21, value: 92 },
+        { tick: notes[2].tick_on, cc_number: 22, value: 60 },
+        { tick: notes[2].tick_on + 220, cc_number: 22, value: 70 },
+        { tick: end, cc_number: 22, value: 64 },
+      ]
+    ),
+  },
+  {
+    id: 's-you-want-help',
+    english: 'Do you want help?',
+    zh: '你需要帮忙吗？（一般疑问句）',
+    glossTitle: 'YOU → WANT → HELP?',
+    grammarTag: 'Yes/No Question · CC20 Brow Raise',
+    choreography: 'Points to addressee (YOU) → draws both claw hands inward (WANT) → lifts thumb-up A-fist on flat palm while raising eyebrows high (HELP?).',
+    insight: 'Minimal grammatical contrast with Wh-questions: ASL polar Yes/No questions have ZERO auxiliary verb ("do") — the entire difference between "You want help." and "Do you want help?" lives in CH3 CC20 = 114 (Raised Brows)!',
+    score: buildSentenceScore(
+      [
+        { gloss: 'YOU', duration: 320, gapAfter: 48 },
+        { gloss: 'WANT', duration: 360, gapAfter: 48 },
+        { gloss: 'HELP', duration: 420, hold_pct: 42, velocity: 84 },
+      ],
+      (notes, end) => [
+        { tick: 0, cc_number: 20, value: 68 },
+        { tick: notes[1].tick_on + 120, cc_number: 20, value: 94 },
+        { tick: notes[2].tick_on + 160, cc_number: 20, value: 116 },
+        { tick: end, cc_number: 20, value: 104 },
+        { tick: 0, cc_number: 21, value: 64 },
+        { tick: end, cc_number: 21, value: 64 },
+      ]
+    ),
+  },
+  {
+    id: 's-your-name-what',
+    english: 'What is your name?',
+    zh: '你叫什么名字？（话题扬眉 → 疑问压眉）',
+    glossTitle: 'YOU → NAME → WHAT?',
+    grammarTag: 'Topic CC20 → Wh-Focus CC21',
+    choreography: 'Establishes topic "your name" (YOU → NAME) with slight topic brow raise (CC20), then drops brows sharply into a Wh-furrow (CC21 = 116) on open-palms WHAT?.',
+    insight: 'Showcases dynamic multi-CC choreography on a single timeline: CC20 rises to mark the Topic ("YOUR NAME"), then crosses over into CC21 furrow on the clause-final Wh-word ("WHAT?")!',
+    score: buildSentenceScore(
+      [
+        { gloss: 'YOU', duration: 310, gapAfter: 46 },
+        { gloss: 'NAME', duration: 360, gapAfter: 54 },
+        { gloss: 'WHAT', duration: 420, hold_pct: 40 },
+      ],
+      (notes, end) => [
+        { tick: 0, cc_number: 20, value: 84 },
+        { tick: notes[1].tick_on + 200, cc_number: 20, value: 96 },
+        { tick: notes[2].tick_on, cc_number: 20, value: 64 },
+        { tick: end, cc_number: 20, value: 64 },
+        { tick: 0, cc_number: 21, value: 64 },
+        { tick: notes[1].tick_on + 300, cc_number: 21, value: 68 },
+        { tick: notes[2].tick_on + 140, cc_number: 21, value: 116 },
+        { tick: end, cc_number: 21, value: 96 },
+        { tick: notes[2].tick_on + 80, cc_number: 23, value: 38 },
+        { tick: end, cc_number: 23, value: 8 },
+      ]
+    ),
+  },
+  {
+    id: 's-want-learn-more',
+    english: 'I want to learn more.',
+    zh: '我想学习更多知识。',
+    glossTitle: 'ME → WANT → LEARN → MORE',
+    grammarTag: '4-Word Two-Handed Chain',
+    choreography: 'Touches chest (ME) → pulls claw hands in (WANT) → lifts knowledge from left palm to forehead (LEARN) → taps tapered fingertips together in front of chest (MORE).',
+    insight: 'Seamless transitions across three different two-handed modes: Symmetrical Claw (WANT) → Asymmetrical Base-Palm-to-Forehead (LEARN) → Symmetrical Flat-O Tap (MORE).',
+    score: buildSentenceScore(
+      [
+        { gloss: 'ME', duration: 300, gapAfter: 46 },
+        { gloss: 'WANT', duration: 350, gapAfter: 48 },
+        { gloss: 'LEARN', duration: 420, gapAfter: 50 },
+        { gloss: 'MORE', duration: 380, hold_pct: 38 },
+      ],
+      (notes, end) => [
+        { tick: 0, cc_number: 20, value: 68 },
+        { tick: notes[2].tick_on + 200, cc_number: 20, value: 82 },
+        { tick: end, cc_number: 20, value: 70 },
+      ]
+    ),
+  },
+  {
+    id: 's-no-work-finish',
+    english: "No, I've finished working.",
+    zh: '不，我已经忙完工作了。（摇头否定 + 完成体）',
+    glossTitle: 'NO → ME → WORK → FINISH',
+    grammarTag: 'Negation CC22 + Completive FINISH',
+    choreography: 'Snaps fingers shut with negation headshake (NO) → points to chest (ME) → taps fists twice (WORK) → flicks both open 5-hands decisively outward (FINISH).',
+    insight: 'Combines CH3 CC22 headshake negation at onset with ASL post-verbal completive aspect marker FINISH (high velocity = 96, crisp wrist flick + phrase-final hold).',
+    score: buildSentenceScore(
+      [
+        { gloss: 'NO', duration: 340, gapAfter: 52, velocity: 88 },
+        { gloss: 'ME', duration: 290, gapAfter: 44 },
+        { gloss: 'WORK', duration: 360, gapAfter: 48, velocity: 90 },
+        { gloss: 'FINISH', duration: 400, hold_pct: 42, velocity: 96, peakCC11: 124 },
+      ],
+      (notes, end) => [
+        { tick: 0, cc_number: 22, value: 64 },
+        { tick: Math.round(notes[0].duration * 0.25), cc_number: 22, value: 28 },
+        { tick: Math.round(notes[0].duration * 0.62), cc_number: 22, value: 100 },
+        { tick: notes[0].duration, cc_number: 22, value: 64 },
+        { tick: end, cc_number: 22, value: 64 },
+        { tick: 0, cc_number: 21, value: 92 },
+        { tick: notes[0].duration, cc_number: 21, value: 64 },
+        { tick: notes[3].tick_on + 120, cc_number: 23, value: 42 },
+        { tick: end, cc_number: 23, value: 0 },
+      ]
+    ),
+  },
+  {
+    id: 's-thank-you-friend',
+    english: 'Thank you, my friend!',
+    zh: '谢谢你，我的朋友！',
+    glossTitle: 'THANK → YOU → FRIEND',
+    grammarTag: 'Warm Rubato Appreciation',
+    choreography: 'Touches chin and lowers open hand forward (THANK) → extends warm index point (YOU) → hooks and swaps index fingers in front of chest (FRIEND).',
+    insight: 'Soft, expressive rubato speed envelope (gentle onset + warm lingering holds) paired with a friendly brow lift (CC20 = 84).',
+    score: buildSentenceScore(
+      [
+        { gloss: 'THANK', duration: 380, gapAfter: 48, velocity: 72 },
+        { gloss: 'YOU', duration: 330, gapAfter: 48, velocity: 72 },
+        { gloss: 'FRIEND', duration: 430, hold_pct: 42, velocity: 78 },
+      ],
+      (notes, end) => [
+        { tick: 0, cc_number: 20, value: 74 },
+        { tick: notes[0].tick_on + 200, cc_number: 20, value: 86 },
+        { tick: end, cc_number: 20, value: 74 },
+      ]
+    ),
+  },
+];
