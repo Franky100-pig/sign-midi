@@ -236,3 +236,86 @@ function renderCatalog() {
 }
 
 function updateInspector(noteIdx) {
+  const score = activeItem.score;
+  const notes = score.notes;
+  inspectedNoteIdx = Math.max(0, Math.min(notes.length - 1, noteIdx));
+  const note = notes[inspectedNoteIdx];
+  const lexMap = new Map(score.lexicon.map((e) => [e.lex_id, e]));
+  const ent = lexMap.get(note.lex_id);
+  const gloss = ent?.gloss ?? 'SIGN';
+  const prof = WORD_PROFILES[gloss === 'IX-2' ? 'YOU' : gloss];
+
+  $('inspected-tag').textContent = notes.length > 1
+    ? `Word ${inspectedNoteIdx + 1}/${notes.length} · ${gloss}`
+    : `Single Sign · ${ent?.asl_lex_code ?? ''}`;
+
+  if (mode === 'words') {
+    $('ins-title').textContent = `${activeItem.gloss} — ${activeItem.english}`;
+    $('ins-zh').textContent = activeItem.zh;
+    $('ins-choreo').textContent = activeItem.choreography;
+    $('ins-insight').innerHTML = `<b>Why these bytes?</b> ${activeItem.insight}`;
+  } else {
+    $('ins-title').textContent = activeItem.english;
+    $('ins-zh').textContent = activeItem.zh;
+    const wordNote = prof ? `\n\n[Inspecting ${gloss}]: ${prof.choreography}` : '';
+    $('ins-choreo').textContent = activeItem.choreography + wordNote;
+    $('ins-insight').innerHTML = `<b>ASL Sentence Grammar:</b> ${activeItem.insight}`;
+  }
+
+  $('ins-hex').textContent = formatNoteHex(note);
+  $('anat-handshape').textContent = `${fingerSummaryText(note.selected_fingers)} · ${FLEXION_LABELS[note.flexion]}`;
+  $('anat-handshape-code').textContent = `mask = ${note.selected_fingers} (0b${note.selected_fingers.toString(2).padStart(5, '0')}) · flexion = ${note.flexion}`;
+
+  const fViz = $('finger-viz');
+  fViz.innerHTML = FINGER_DEFS.map((f) => {
+    const on = (note.selected_fingers & f.bit) !== 0;
+    return `<span class="f-pill ${on ? 'on' : ''}">${f.short}</span>`;
+  }).join('');
+
+  $('anat-signtype').textContent = SIGN_TYPE_LABELS[note.sign_type] ?? `Type ${note.sign_type}`;
+  $('anat-signtype-code').textContent = `sign_type = ${note.sign_type}`;
+
+  $('anat-location').textContent = LOCATION_LABELS[note.major_location] ?? `Loc ${note.major_location}`;
+  $('anat-location-code').textContent = `major_location = ${note.major_location} · minor = ${note.minor_location ?? 0}`;
+
+  $('anat-movement').textContent = MOVEMENT_LABELS[note.movement_type] ?? `Move ${note.movement_type}`;
+  $('anat-movement-code').textContent = `movement_type = ${note.movement_type}`;
+
+  $('anat-dynamics').textContent = note.velocity >= 85 ? 'Crisp / Emphatic Stroke' : note.velocity <= 68 ? 'Soft / Gentle Stroke' : 'Natural Conversational';
+  $('anat-dynamics-code').textContent = `vel=${note.velocity} · atk=${note.attack_pct}% · hold=${note.hold_pct}%`;
+
+  const nmf = describeNMF(score, note);
+  $('anat-nmf').textContent = nmf.label;
+  $('anat-nmf-code').textContent = nmf.code;
+
+  renderTokenBar();
+}
+
+function renderTokenBar() {
+  const bar = $('token-bar');
+  const score = activeItem.score;
+  const lexMap = new Map(score.lexicon.map((e) => [e.lex_id, e]));
+  bar.innerHTML = `<span class="lbl">${score.notes.length > 1 ? 'Click word to inspect / jump:' : 'Active SignNote:'}</span>`;
+
+  score.notes.forEach((n, idx) => {
+    if (idx > 0) {
+      const arr = document.createElement('span');
+      arr.className = 'tok-arrow';
+      arr.textContent = '→';
+      bar.appendChild(arr);
+    }
+    const gloss = lexMap.get(n.lex_id)?.gloss ?? `N${idx}`;
+    const btn = document.createElement('button');
+    btn.className = 'tok-btn' + (idx === inspectedNoteIdx ? ' inspected' : '');
+    btn.dataset.idx = String(idx);
+    btn.textContent = gloss;
+    btn.onclick = () => {
+      currentTick = n.tick_on + 8;
+      updateInspector(idx);
+      renderMiniRoll();
+    };
+    bar.appendChild(btn);
+  });
+}
+
+async function selectExample(item) {
