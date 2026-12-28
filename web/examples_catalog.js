@@ -456,3 +456,89 @@ export const WORD_PROFILES = {
   },
 };
 
+export const WORKED_WORDS = [
+  // 1. Greetings & Courtesy (5)
+  WORD_PROFILES.HELLO,
+  WORD_PROFILES.WELCOME,
+  WORD_PROFILES.THANK,
+  WORD_PROFILES.PLEASE,
+  WORD_PROFILES.SORRY,
+  // 2. People & Social (6)
+  WORD_PROFILES.ME,
+  WORD_PROFILES.YOU,
+  WORD_PROFILES.FRIEND,
+  WORD_PROFILES.NAME,
+  WORD_PROFILES.NICE,
+  WORD_PROFILES.MEET,
+  // 3. Mind & Perception (4)
+  WORD_PROFILES.KNOW,
+  WORD_PROFILES.THINK,
+  WORD_PROFILES.LEARN,
+  WORD_PROFILES.SEE,
+  // 4. Actions, Feeling & Objects (5)
+  WORD_PROFILES.GO,
+  WORD_PROFILES.HELP,
+  WORD_PROFILES.WORK,
+  WORD_PROFILES.LOVE,
+  WORD_PROFILES.APPLE,
+  // 5. Questions & Polarity (4)
+  WORD_PROFILES.YES,
+  WORD_PROFILES.NO,
+  WORD_PROFILES.WHERE,
+  WORD_PROFILES.WHAT,
+].map((w) => ({ ...w, score: makeSingleWordScore(w) }));
+
+// Helper to assemble a multi-word Legato sentence SignScore from WORD_PROFILES
+function buildSentenceScore(items, customCCFn) {
+  const lexicon = [];
+  const lexMap = new Map();
+  const notes = [];
+  const controls = [];
+  let cursor = 0;
+
+  items.forEach((item, idx) => {
+    const prof = WORD_PROFILES[item.gloss === 'IX-2' ? 'YOU' : item.gloss];
+    const gloss = item.gloss;
+    const code = item.code ?? prof.code;
+    if (!lexMap.has(gloss)) {
+      const lid = lexicon.length;
+      lexMap.set(gloss, lid);
+      lexicon.push({ lex_id: lid, asl_lex_code: code, gloss });
+    }
+    const dur = Math.round((item.duration ?? prof.duration ?? 380) * 1.65);
+    const vel = item.velocity ?? prof.velocity ?? 78;
+    const atk = item.attack_pct ?? prof.attack_pct ?? 34;
+    const hold = item.hold_pct ?? (idx === items.length - 1 ? 40 : 26);
+    notes.push({
+      tick_on: cursor,
+      duration: dur,
+      channel: 0,
+      lex_id: lexMap.get(gloss),
+      sign_type: prof.sign_type,
+      selected_fingers: prof.mask,
+      flexion: prof.flexion,
+      major_location: prof.location,
+      minor_location: prof.minor ?? 0,
+      movement_type: prof.movement,
+      velocity: vel,
+      attack_pct: atk,
+      hold_pct: hold,
+    });
+    controls.push(...buildNoteSpeedCC(cursor, dur, item.peakCC11 ?? prof.peakCC11 ?? 110, atk, hold));
+    cursor += dur + Math.round((item.gapAfter ?? 56) * 1.55);
+  });
+
+  const endTick = notes[notes.length - 1].tick_on + notes[notes.length - 1].duration;
+  if (customCCFn) {
+    controls.push(...customCCFn(notes, endTick));
+  }
+  return {
+    format_version: 1,
+    language: 'ASL',
+    ppqn: 480,
+    lexicon,
+    notes,
+    controls,
+  };
+}
+
