@@ -422,13 +422,44 @@ export function applyPhonemePose(bone, time) {
 async function boot() {
   avatar = await createAvatar($('stage'), 0x4c9aff, 'load');
   const params = new URLSearchParams(location.search);
-  const cat = CATALOG[params.get('cat')] ? params.get('cat') : 'Handshape';
-  const idx = Number(params.get('sym'));
-  const target = CATALOG[cat][Number.isInteger(idx) && CATALOG[cat][idx] ? idx : 0];
-  const tab = [...tabsEl.querySelectorAll('.tab')].find((t) => t.textContent === cat);
-  if (tab) tab.click();
-  target._el = listEl.children[CATALOG[cat].indexOf(target)];
-  showSymbol(target, cat);
+  if (params.get('from') === 'examples') {
+    state.mode = 'phoneme';
+    state.gloss = null;
+    state.asl_lex_code = params.get('label') || 'CUSTOM';
+    state.source = 'phoneme synthesizer';
+    if (params.has('mask')) state.selected_fingers = Math.max(0, Math.min(31, Number(params.get('mask'))));
+    if (params.has('flex')) state.flexion = Math.max(0, Math.min(7, Number(params.get('flex'))));
+    if (params.has('type')) state.sign_type = Math.max(0, Math.min(4, Number(params.get('type'))));
+    if (params.has('loc')) state.major_location = Math.max(0, Math.min(5, Number(params.get('loc'))));
+    if (params.has('move')) state.movement_type = Math.max(0, Math.min(7, Number(params.get('move'))));
+    for (const cc of [11, 20, 21, 22, 23]) {
+      if (params.has(`cc${cc}`)) state.cc[cc] = Math.max(0, Math.min(127, Number(params.get(`cc${cc}`))));
+    }
+    syncControlsFromState();
+    const lbl = params.get('label') || 'WORKED';
+    $('mode').textContent = state.mode;
+    $('gloss').textContent = lbl;
+    $('source').textContent = 'worked example → phoneme tweak';
+    $('sym-title').textContent = `Tweak Worked Example · ${lbl}`;
+    $('sym-desc').textContent = `Loaded phonological parameters from "${lbl}". Try flipping Flexion (e.g. Flat ↔ Closed for PLEASE ↔ SORRY) or MajorLocation to see how 1 byte alters meaning!`;
+    $('sym-chips').innerHTML = [
+      `<span class="chip">mask=${state.selected_fingers}</span>`,
+      `<span class="chip">flex=${state.flexion}</span>`,
+      `<span class="chip">type=${state.sign_type}</span>`,
+      `<span class="chip">loc=${state.major_location}</span>`,
+      `<span class="chip">move=${state.movement_type}</span>`,
+      `<span class="chip">CC20=${state.cc[20]} · CC21=${state.cc[21]}</span>`,
+    ].join('');
+    $('sym-json').textContent = JSON.stringify(currentScore(), null, 2);
+  } else {
+    const cat = CATALOG[params.get('cat')] ? params.get('cat') : 'Handshape';
+    const idx = Number(params.get('sym'));
+    const target = CATALOG[cat][Number.isInteger(idx) && CATALOG[cat][idx] ? idx : 0];
+    const tab = [...tabsEl.querySelectorAll('.tab')].find((t) => t.textContent === cat);
+    if (tab) tab.click();
+    target._el = listEl.children[CATALOG[cat].indexOf(target)];
+    showSymbol(target, cat);
+  }
   if (params.get('view') === 'hand') $('view').click();
 
   let last = performance.now();
