@@ -476,7 +476,7 @@ async function boot() {
     $('cc11-val').textContent = String(state.cc[11]);
     if (state.mode === 'gloss' && glossClip?.clip) {
       const clip = glossClip.clip;
-      const u = 0.08 + ((nowSec * (0.55 + state.cc[11] / 150)) % 0.82);
+      const u = 0.08 + ((nowSec * (0.32 + state.cc[11] / 260)) % 0.82);
       avatar.setPose(clip, u * clip.duration, expression, now / 1000, state.cc[11], state.gloss);
     } else if (state.mode === 'phoneme') {
       avatar.setPose(null, 0, expression, now / 1000, state.cc[11], 'phoneme', applyPhonemePose);
