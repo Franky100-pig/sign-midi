@@ -33,8 +33,9 @@ function setScore(next, byteSize = null) {
 }
 
 // Preload every clip once and bake ONE continuous legato timeline per viewport.
-// Interior words are trimmed ([0.22, 0.78]) and inter-note gaps are SLERP
-// bridged so the hands stay in signing space instead of dropping to the sides.
+// Interior words are trimmed ([0.22, 0.78]); outer notes skip the StudioGalt
+// frame-0 calibration T-pose ([0.10, 0.90]). Inter-note gaps are SLERP bridged
+// so the hands stay in signing space instead of dropping to the sides.
 async function rebuildPhrase() {
   const gen = ++bakeGeneration;
   if (!score) return;
@@ -59,12 +60,13 @@ async function rebuildPhrase() {
       note: n,
       startTick: n.tick_on,
       endTick: n.tick_on + n.duration,
-      uStart: gapBefore < 240 ? 0.22 : 0.0,
-      uEnd: gapAfter < 240 ? 0.78 : 1.0,
+      uStart: gapBefore < 240 ? 0.22 : 0.10,
+      uEnd: gapAfter < 240 ? 0.78 : 0.90,
     };
   });
   phraseSegments = segments;
   phraseInfo = new Map(segments.map((s) => [s.note, s]));
+  renderPhraseMap();
   const opts = { durationSec: totalTicks / score.ppqn, ppqn: score.ppqn, sampleRate: 60 };
   phraseA = bakePhraseClip(segments, { ...opts, phaseFn: (_, p) => p, name: 'phrase-linear' });
   phraseB = bakePhraseClip(segments, { ...opts, phaseFn: (note, p) => warpedPhase(note, p), name: 'phrase-expressive' });
@@ -114,6 +116,37 @@ function warpedPhase(note, p) {
 }
 
 // ---------------------------------------------------------------------------
+// Symbol salience: map every SignNote to the exact motion parameters on screen
+// ---------------------------------------------------------------------------
+const SIGN_TYPE_SHORT = ['ONE_HANDED', 'SYMM_ALT', 'SYMM_SIM', 'ASYMM_SAME', 'ASYMM_DIFF'];
+function symbolParams(seg) {
+  if (!seg) return '—';
+  const n = seg.note;
+  const type = SIGN_TYPE_SHORT[n.sign_type] ?? `T${n.sign_type}`;
+  return `${type} · mask=${n.selected_fingers} · flex=${n.flexion} · loc=${n.major_location} · move=${n.movement_type}`;
+}
+function renderPhraseMap() {
+  const el = $('phrase-map');
+  if (!el) return;
+  el.innerHTML = phraseSegments.map((s, i) => {
+    const mark = i === phraseSegments.length - 1 && sampleCC(21, (s.startTick + s.endTick) / 2) > 85 ? '?' : '';
+    return `${i ? '<span>→</span>' : ''}<span class="tok" data-seg="${i}">${s.gloss}${mark}</span>`;
+  }).join('');
+}
+function updateSymbolBadges(display) {
+  for (const id of ['badge-a', 'badge-b']) {
+    const el = $(id);
+    if (!el) continue;
+    el.firstElementChild.textContent = display?.gloss ?? '—';
+    el.lastElementChild.textContent = symbolParams(display);
+  }
+  const activeIdx = display ? phraseSegments.indexOf(display) : -1;
+  $('phrase-map')?.querySelectorAll('.tok').forEach((tok) => {
+    tok.classList.toggle('now', Number(tok.dataset.seg) === activeIdx);
+  });
+}
+
+// ---------------------------------------------------------------------------
 // DAW piano roll
 // ---------------------------------------------------------------------------
 function renderRoll() {
@@ -158,12 +191,14 @@ function renderRoll() {
   const lex = new Map(score.lexicon.map((e) => [e.lex_id, e]));
   for (const n of score.notes) {
     const x = xOf(n.tick_on), nw = Math.max(3, xOf(n.duration));
-    ctx.fillStyle = n.channel === 0 ? '#2f6ec4' : '#3f8f8a';
+    const active = n.channel === 0 && n.tick_on <= currentTick && currentTick < n.tick_on + n.duration;
+    ctx.fillStyle = n.channel === 0 ? (active ? '#3d84e6' : '#2f6ec4') : '#3f8f8a';
     ctx.beginPath(); ctx.roundRect(x, 30, nw - 2, 44, 5); ctx.fill();
+    if (active) { ctx.strokeStyle = '#ff9d4c'; ctx.lineWidth = 1.5; ctx.stroke(); }
     const entry = lex.get(n.lex_id);
     ctx.fillStyle = '#e6edf5';
     ctx.font = '600 11px sans-serif';
-    if (nw > 46) ctx.fillText(entry?.gloss ?? `lex ${n.lex_id}`, x + 7, 48);
+    if (nw > 46 || active) ctx.fillText(entry?.gloss ?? `lex ${n.lex_id}`, x + 7, 48);
     ctx.font = '10px ui-monospace, monospace';
     ctx.fillStyle = '#bcd4f5';
     if (nw > 66) ctx.fillText(entry?.asl_lex_code ?? '', x + 7, 64);
@@ -307,6 +342,7 @@ async function boot() {
         $('gloss-b').textContent = display?.gloss ?? '—';
         $('src-a').textContent = display?.source ?? 'idle';
         $('src-b').textContent = display?.source ?? 'idle';
+        updateSymbolBadges(display);
       } else {
         avatarA.setPose(null, 0, null, nowSec, cc11);
         avatarB.setPose(null, 0, expression, nowSec, cc11);
@@ -314,6 +350,7 @@ async function boot() {
         $('gloss-b').textContent = '—';
         $('src-a').textContent = 'idle';
         $('src-b').textContent = 'idle';
+        updateSymbolBadges(null);
       }
       $('speed-b').textContent = Math.round(cc11);
       $('cc20-b').textContent = Math.round(sampleCC(20, currentTick));

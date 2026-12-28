@@ -39,6 +39,11 @@
     .vp-tag { margin-left: auto; font-size: 11px; color: var(--muted); }
     .stage { height: 330px; position: relative; }
     .stage canvas { display: block; width: 100%; height: 100%; }
+    .stage-badge { position: absolute; left: 10px; top: 10px; display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 8px; background: rgba(14, 20, 30, .82); border: 1px solid rgba(255, 255, 255, .14); backdrop-filter: blur(4px); font-size: 12px; font-weight: 600; pointer-events: none; }
+    .stage-badge .sym-params { color: var(--muted); font: 11px ui-monospace, monospace; font-weight: 400; }
+    .phrase-map { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+    .phrase-map .tok { padding: 2px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel-2); font-family: ui-monospace, monospace; }
+    .phrase-map .tok.now { border-color: var(--orange); color: #08111f; background: var(--orange); font-weight: 700; }
     .vp-foot { display: flex; gap: 14px; flex-wrap: wrap; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
     .vp-foot b { color: var(--text); font-weight: 500; }
     .transport { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; flex-wrap: wrap; }
@@ -75,12 +80,12 @@
     <div class="viewports">
       <section class="viewport">
         <div class="vp-head"><span class="dot"></span><span class="vp-title">Gen-1 baseline</span><span class="vp-tag">constant tempo · neutral face</span></div>
-        <div class="stage" id="stage-a"><div class="loading" id="load-a">Loading avatar…</div></div>
+        <div class="stage" id="stage-a"><div class="loading" id="load-a">Loading avatar…</div><div class="stage-badge" id="badge-a"><b>—</b><span class="sym-params"></span></div></div>
         <div class="vp-foot"><span>Gloss: <b id="gloss-a">—</b></span><span>Source: <b id="src-a">—</b></span><span>Brow CC21: <b id="brow-a">64</b></span></div>
       </section>
       <section class="viewport">
         <div class="vp-head"><span class="dot exp"></span><span class="vp-title">SignMIDI expressive</span><span class="vp-tag">CC11 groove · ARKit NMF</span></div>
-        <div class="stage" id="stage-b"><div class="loading" id="load-b">Loading avatar…</div></div>
+        <div class="stage" id="stage-b"><div class="loading" id="load-b">Loading avatar…</div><div class="stage-badge" id="badge-b"><b>—</b><span class="sym-params"></span></div></div>
         <div class="vp-foot"><span>Gloss: <b id="gloss-b">—</b></span><span>Source: <b id="src-b">—</b></span><span>CC11: <b id="speed-b">0</b></span><span>CC20: <b id="cc20-b">64</b></span><span>CC21: <b id="brow-b">64</b></span><span>CC23: <b id="cc23-b">0</b></span></div>
       </section>
     </div>
@@ -104,6 +109,7 @@
         <span class="key"><i class="swatch" style="background:#5ad1ff"></i> CC20 Brow raise</span>
         <span class="key"><i class="swatch" style="background:#ff6fa5"></i> CC23 Mouth</span>
         <span class="spacer"></span>
+        <span id="phrase-map" class="phrase-map"></span>
         <span id="score-info">—</span>
       </div>
       <canvas id="roll"></canvas>
