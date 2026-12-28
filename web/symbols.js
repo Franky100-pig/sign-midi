@@ -361,21 +361,21 @@ function applyCalibratedHandshape(pose, side, mask, flexion) {
 }
 
 function movementDeltaMeters(move, t) {
-  const s = Math.sin(t * 2.3), c = Math.cos(t * 2.3);
+  const s = Math.sin(t * 1.4), c = Math.cos(t * 1.4);
   switch (move) {
     case 0: return [0, 0, 0, 0];                                   // NONE
     case 1: return [0, 0, 0.09 * s, 0];                            // STRAIGHT forward/back
     case 2: return [0.05 * s, 0.06 * Math.abs(s), 0.07 * s, 0];    // CURVED arc
     case 3: return [0.055 * c, 0.055 * s, 0.02 * s, 0];            // CIRCLE
     case 4: return [0.055 * Math.sign(s) * Math.abs(s), 0, 0, 0];  // BACK_AND_FORTH
-    case 5: return [0.05 * s, 0.04 * Math.sin(t * 4.6), 0.03 * c, 0]; // ZIGZAG
+    case 5: return [0.05 * s, 0.04 * Math.sin(t * 2.8), 0.03 * c, 0]; // ZIGZAG
     case 6: return [0, 0, 0, 0.42 * s];                            // INTERNAL wrist twist
     default: return [0.03 * s, 0.03 * c, 0.03 * s, 0];
   }
 }
 
 export function applyPhonemePose(bone, time) {
-  const t = time * (0.65 + state.cc[11] / 100);
+  const t = time * (0.45 + state.cc[11] / 180);
   const pose = restingPose();
   const base = LOCATION_ANCHORS[LOCATIONS[state.major_location]] ?? LOCATION_ANCHORS.NEUTRAL_SPACE;
   const [dx, dy, dz, twist] = movementDeltaMeters(state.movement_type, t);
@@ -389,7 +389,7 @@ export function applyPhonemePose(bone, time) {
 
   const st = state.sign_type;
   if (st === 1 || st === 2 || st === 3) {
-    const phaseT = st === 1 ? t + Math.PI / 2.3 : t;
+    const phaseT = st === 1 ? t + Math.PI / 1.4 : t;
     const [lx, ly, lz] = movementDeltaMeters(state.movement_type, phaseT);
     solveArm(pose, 'Left', {
       wrist: [-base.wrist[0] - lx, base.wrist[1] + ly, base.wrist[2] + lz],
