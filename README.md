@@ -9,7 +9,7 @@ Traditional sign language transmission faces a painful trade-off:
 **SignMIDI (`.smid`)** bridges both worlds just like MIDI did for music:
 1. **Generation-1 Phonological Notes (`CH0` / `CH1`)**: Anchored to **ASL-LEX 2.0** discrete phonology (`SelectedFingers`, `Flexion`, `MajorLocation`, `MinorLocation`, `Movement`, `SignType`)—guaranteeing **zero spatial finger-jitter noise**.
 2. **Multi-Signer Denoised Expressive Envelopes (`CH2` / `CH3`)**: Extracts body-normalized speed curves (`Velocity` `0–127`, `CC11` speed envelope) and grammatical eyebrow/head/mouth curves (`CC20–CC23`) across ~30 Deaf signers per word from **ASL Citizen**, cancelling single-camera noise via **Dynamic Time Warping Barycenter Averaging (DBA)**.
-3. **Compact Binary Wire Format (`.smid`)**: Uses MIDI Variable-Length Quantity (VLQ) delta ticks and bit-packed phonological bytes to compress a 2-second expressive ASL sign into **~60–120 bytes** (**>15,000× smaller** than MP4 video).
+3. **Compact Binary Wire Format (`.smid`)**: Uses MIDI Variable-Length Quantity (VLQ) delta ticks and bit-packed phonological bytes to compress a 2-second expressive ASL sign into **~50–190 bytes** (**>12,000–24,000× smaller** than MP4 video).
 
 ---
 
@@ -22,8 +22,11 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 # 2. Run synthetic multi-signer DBA denoising + binary .smid compression benchmark
 PYTHONPATH=src python3 scripts/demo_benchmark.py
 
-# 3. Visualize a .smid packet on a 3D signing avatar (zero build, no CDN)
-python3 -m http.server 8000   # then open http://127.0.0.1:8000/web/
+# 3. Visualize .smid packets on the 3D signing avatar (zero build, no CDN)
+python3 -m http.server 8000
+#   - Studio (A/B + Piano Roll):   http://127.0.0.1:8000/web/
+#   - Worked Examples (Words/Sent): http://127.0.0.1:8000/web/examples.html
+#   - Standard Symbol Lab:         http://127.0.0.1:8000/web/symbols.html
 
 # 4. (Optional) Extract 52 ARKit facial markers from local sign videos into CH3 CC events
 python3 scripts/extract_face_blendshapes.py --self-test
@@ -39,10 +42,13 @@ python3 scripts/extract_face_blendshapes.py --self-test
    - **Local use only**: its license prohibits redistribution of the data or derivatives, so never commit it (or extracted landmarks/templates) to this repository. See [`scripts/download_guide.sh`](./scripts/download_guide.sh).
    - **Fast sampling**: the server supports HTTP Range, so [`scripts/sample_asl_citizen.py`](./scripts/sample_asl_citizen.py) can pull the split CSVs and any N videos from the remote zip without downloading the full 42.8 GB archive.
 
-## Examples
+## Examples & Live Web Suite
 
-- [`examples/you_go_where.smid`](./examples/you_go_where.smid) and [`examples/you_go_where.smid.json`](./examples/you_go_where.smid.json) — a sample `"IX-2 GO WHERE?"` packet in binary and JSON form.
+- [`examples/you_go_where.smid`](./examples/you_go_where.smid) (`189 B`) and [`examples/you_go_where.smid.json`](./examples/you_go_where.smid.json) — a sample `"IX-2 GO WHERE?"` packet in binary and JSON form.
 
-**Live visualization (GitHub Pages)**: <https://franky100-pig.github.io/sign-midi/> for the A/B Studio + DAW Piano Roll, and <https://franky100-pig.github.io/sign-midi/symbols.html> for the interactive **Standard Symbol Lab** (click any symbol to see the avatar move, compose and export `.smid.json`).
+**Live visualization (GitHub Pages)**:
+- **[SignMIDI Studio](https://franky100-pig.github.io/sign-midi/)** — Side-by-side A/B comparison (**Gen-1 constant-tempo baseline** vs. **SignMIDI expressive**) + interactive DAW Piano Roll (`CH0`, `Velocity`, `CC11`, `CC20–CC23`) on a zero-download Studio-Clay 3D `SkinnedMesh` interpreter with a minimalist core-stroke trajectory ribbon.
+- **[Worked Examples](https://franky100-pig.github.io/sign-midi/examples.html)** — Curated showcase of **24 everyday ASL words** (organized into semantic families and minimal pairs such as `PLEASE` ↔ `SORRY` and `ME` ↔ `YOU`) and **7 complete grammatical ASL sentences** (Wh-questions, polar Yes/No brow raises, `CC22` negation headshakes, and legato SLERP co-articulation), complete with a live **9-byte `SignNote` hex inspector**, binary `.smid` / `.json` downloads, and one-click handoffs into Studio or Symbol Lab.
+- **[Standard Symbol Lab](https://franky100-pig.github.io/sign-midi/symbols.html)** — Interactive catalog of every standard phonological symbol (`selected_fingers`, `flexion`, `major_location`, `movement_type`, `sign_type`, `CC20–CC23`) with a live `SignScore` composer.
 
 See [`AGENTS.md`](./AGENTS.md) for the milestone build plan, [`docs/SPEC.md`](./docs/SPEC.md) for the `.smid` binary specification, [`docs/SYMBOL_DICTIONARY.md`](./docs/SYMBOL_DICTIONARY.md) for the standard symbol tables and body mappings, [`docs/AVATAR_MODEL_SELECTION.md`](./docs/AVATAR_MODEL_SELECTION.md) for the open-source avatar model selection and dual-channel architecture, and [`docs/ESSAY_BRIDGE.md`](./docs/ESSAY_BRIDGE.md) for the architecture essay bridge.
