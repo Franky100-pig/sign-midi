@@ -572,3 +572,78 @@ $('dl-json').onclick = () => {
   URL.revokeObjectURL(a.href);
 };
 
+async function boot() {
+  avatar = await createAvatar($('stage'), 0xff9d4c, 'load', { showTrail: true });
+
+  const params = new URLSearchParams(location.search);
+  if (params.get('mode') === 'sentences') {
+    mode = 'sentences';
+    $('mode-sentences').classList.add('active');
+    $('mode-words').classList.remove('active');
+    const found = WORKED_SENTENCES.find((s) => s.id === params.get('id')) ?? WORKED_SENTENCES[0];
+    await selectExample(found);
+  } else {
+    const found = WORKED_WORDS.find((w) => w.id === params.get('id') || w.gloss === params.get('gloss')) ?? WORKED_WORDS[0];
+    await selectExample(found);
+  }
+
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.1, (now - last) / 1000);
+    last = now;
+    const score = activeItem.score;
+
+    if (playing && score) {
+      currentTick += dt * score.ppqn * playbackRate;
+      if (currentTick > totalTicks) {
+        currentTick -= totalTicks;
+        if (avatar?.studio?.trailLine) avatar.studio.updateTrail(true);
+      }
+    }
+
+    const cc11 = sampleCC(score, 11, currentTick);
+    const expression = nmfEnabled
+      ? {
+          browRaise: Math.max(0, (sampleCC(score, 20, currentTick) - 64) / 63),
+          browFurrow: Math.max(0, (sampleCC(score, 21, currentTick) - 64) / 63),
+          headYaw: ((sampleCC(score, 22, currentTick) - 64) / 63) * 0.40,
+          mouthOpen: sampleCC(score, 23, currentTick, 0) / 127,
+        }
+      : { browRaise: 0, browFurrow: 0, headYaw: 0, mouthOpen: 0 };
+
+    const activeSeg = phraseSegments.find((s) => currentTick >= s.startTick && currentTick <= s.endTick) ?? null;
+    const strokeInfo = coreStrokeState(activeSeg, currentTick, (n, p) => warpedPhase(n, p));
+    if (phraseClip) {
+      avatar.setPose(phraseClip, currentTick / score.ppqn, expression, now / 1000, cc11, activeItem.id, null, strokeInfo);
+    } else {
+      avatar.setPose(null, 0, expression, now / 1000, cc11, null, null, { active: false });
+    }
+
+    // Highlight active word in token strip & overlay
+    const activeIdx = score.notes.findIndex((n) => currentTick >= n.tick_on && currentTick <= n.tick_on + n.duration);
+    $('token-bar').querySelectorAll('.tok-btn').forEach((btn) => {
+      btn.classList.toggle('signing', Number(btn.dataset.idx) === activeIdx);
+    });
+
+    if (mode === 'words') {
+      $('ov-gloss').textContent = activeItem.gloss;
+      $('ov-meaning').textContent = `${activeItem.english} · ${activeItem.zh}`;
+    } else {
+      const seg = phraseSegments[activeIdx >= 0 ? activeIdx : 0];
+      $('ov-gloss').textContent = seg ? seg.gloss : '—';
+      $('ov-meaning').textContent = `${activeItem.english} (${activeItem.zh})`;
+    }
+
+    $('scrub').value = String(Math.round((currentTick / totalTicks) * 1000));
+    $('clock').textContent = `${(currentTick / score.ppqn).toFixed(2)} / ${(totalTicks / score.ppqn).toFixed(2)} s`;
+    renderMiniRoll();
+
+    requestAnimationFrame(frame);
+  }
+  window.__signmidi_examples = { avatar, WORKED_WORDS, WORKED_SENTENCES, selectExample };
+  requestAnimationFrame(frame);
+}
+
+boot().catch((err) => {
+  $('status').textContent = `Worked Examples failed to load: ${err.message}`;
+});
