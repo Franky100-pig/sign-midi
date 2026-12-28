@@ -553,7 +553,40 @@ function gradientBackground() {
   return tex;
 }
 
-export async function createAvatar(container, accent, loadLabel) {
+const APPROACH_SIGNS = new Set(['ME', 'YOU', 'IX-1', 'IX-2', 'KNOW', 'THINK', 'MORE']);
+
+export function coreStrokeState(seg, tick, phaseFn = null) {
+  if (!seg || !seg.note) return { active: false, strokeId: null, isCircle: false };
+  const n = seg.note;
+  // Static holds (0) and pure in-place wrist/finger twists (6) keep 100% hand motion with zero path line
+  if (n.movement_type === 0 || n.movement_type === 6) {
+    return { active: false, strokeId: null, isCircle: false };
+  }
+  const dur = Math.max(1, seg.endTick - seg.startTick);
+  const linear = Math.max(0, Math.min(1, (tick - seg.startTick) / dur));
+  const wp = phaseFn ? phaseFn(n, linear) : linear;
+  const uStart = seg.uStart ?? 0.08;
+  const uEnd = seg.uEnd ?? 0.92;
+  const u = uStart + (uEnd - uStart) * wp;
+
+  const gloss = String(seg.gloss || '').toUpperCase();
+  let u0 = 0.38, u1 = 0.68;
+  if (gloss === 'GO') {
+    u0 = 0.20; u1 = 0.76;
+  } else if (APPROACH_SIGNS.has(gloss)) {
+    u0 = 0.28; u1 = 0.54;
+  } else if (n.movement_type === 4) {
+    u0 = 0.38; u1 = 0.53;
+  } else if (n.movement_type === 3) {
+    u0 = 0.33; u1 = 0.77;
+  }
+  if (u >= u0 && u <= u1) {
+    return { active: true, strokeId: `${gloss}:${seg.startTick}`, isCircle: n.movement_type === 3 };
+  }
+  return { active: false, strokeId: null, isCircle: false };
+}
+
+export async function createAvatar(container, accent, loadLabel, options = {}) {
   const scene = new THREE.Scene();
   scene.background = gradientBackground();
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 20);
