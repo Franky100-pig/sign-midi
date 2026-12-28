@@ -1041,8 +1041,8 @@ export function buildStudioAvatarInstance(accentHex = 0xff9d4c, showTrail = fals
     const refX = new THREE.Vector3(1, 0, 0);
 
     for (let i = 0; i < nPts; i++) {
-      const pPrev = trailHistory[Math.max(0, i - 1)];
-      const pNext = trailHistory[Math.min(nPts - 1, i + 1)];
+      const pPrev = cleanPts[Math.max(0, i - 1)];
+      const pNext = cleanPts[Math.min(nPts - 1, i + 1)];
       tang.subVectors(pNext, pPrev);
       if (tang.lengthSq() < 1e-8) tang.set(0, 0, 1);
       else tang.normalize();
