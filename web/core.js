@@ -712,7 +712,7 @@ export async function createAvatar(container, accent, loadLabel, options = {}) {
     return m;
   };
 
-  function setPose(clip, time, expression, nowSec = performance.now() / 1000, cc11 = 64, poseKey = null, modifier = null) {
+  function setPose(clip, time, expression, nowSec = performance.now() / 1000, cc11 = 64, poseKey = null, modifier = null, trailOpts = null) {
     const dt = lastNowSec < 0 ? 1 / 60 : Math.min(0.1, Math.max(0.001, nowSec - lastNowSec));
     lastNowSec = nowSec;
     const jumped = Math.abs(time - lastPoseTime) > 0.25;
@@ -738,7 +738,7 @@ export async function createAvatar(container, accent, loadLabel, options = {}) {
     }
 
     if (fadeFrom && fadeStart >= 0) {
-      const dur = 0.15 - 0.05 * Math.max(0, Math.min(1, cc11 / 127));
+      const dur = 0.18 - 0.05 * Math.max(0, Math.min(1, cc11 / 127));
       const p = Math.max(0, Math.min(1, (nowSec - fadeStart) / dur));
       const ease = p * p * (3 - 2 * p);
       for (const b of bones) {
