@@ -238,7 +238,7 @@ def dba_envelope(
 
     if target_length >= 7:
         barycenter = savgol_filter(barycenter, window_length=7, polyorder=3, mode="interp")
-    return np.clip(barycenter, 0.0, None)
+    return barycenter if allow_negative else np.clip(barycenter, 0.0, None)
 
 
 def simplify_curve_rdp(t: np.ndarray, y: np.ndarray, epsilon: float = 3.0) -> list[int]:
@@ -264,6 +264,23 @@ def simplify_curve_rdp(t: np.ndarray, y: np.ndarray, epsilon: float = 3.0) -> li
     return [0, len(t) - 1]
 
 
+def _sparsify_to_cc(
+    consensus_cc: np.ndarray,
+    tick_on: int,
+    duration_ticks: int,
+    cc_number: int,
+    rdp_epsilon: float,
+) -> list[ControlPoint]:
+    norm_time = np.linspace(0.0, 100.0, len(consensus_cc))
+    kept_indices = simplify_curve_rdp(norm_time, consensus_cc, epsilon=rdp_epsilon)
+    controls: list[ControlPoint] = []
+    for k in kept_indices:
+        tick = tick_on + int(round(duration_ticks * k / max(len(consensus_cc) - 1, 1)))
+        val = int(np.clip(round(float(consensus_cc[k])), 0, 127))
+        controls.append(ControlPoint(tick=tick, cc_number=cc_number, value=val))
+    return controls
+
+
 def extract_expressive_profile(
     speed_curves: list[np.ndarray],
     tick_on: int = 0,
@@ -280,27 +297,103 @@ def extract_expressive_profile(
     consensus = dba_envelope(speed_curves, target_length=60, n_iter=6)
     peak_speed = float(np.max(consensus))
 
-    # Map peak speed (shoulder-widths/sec) into MIDI Velocity [1..127] around 64 = ref_median_speed
     ratio = peak_speed / max(ref_median_speed, 1e-4)
     velocity = int(np.clip(round(64.0 * np.log2(1.0 + ratio)), 1, 127))
 
     peak_idx = int(np.argmax(consensus))
     attack_pct = int(np.clip(round(100.0 * peak_idx / max(len(consensus) - 1, 1)), 5, 90))
 
-    # Post-stroke hold: fraction of tail frames below 20% of peak velocity
     tail = consensus[peak_idx:]
     hold_frames = int(np.sum(tail <= 0.20 * max(peak_speed, 1e-4)))
     hold_pct = int(np.clip(round(100.0 * hold_frames / len(consensus)), 0, 100 - attack_pct))
 
-    # Normalize consensus envelope into [0..127] and sparsify via Ramer-Douglas-Peucker
     norm_cc = (127.0 * consensus / max(peak_speed, 1e-6)) if peak_speed > 1e-6 else np.zeros_like(consensus)
-    norm_time = np.linspace(0.0, 100.0, len(consensus))
-    kept_indices = simplify_curve_rdp(norm_time, norm_cc, epsilon=rdp_epsilon)
-
-    controls: list[ControlPoint] = []
-    for k in kept_indices:
-        tick = tick_on + int(round(duration_ticks * k / (len(consensus) - 1)))
-        val = int(np.clip(round(norm_cc[k]), 0, 127))
-        controls.append(ControlPoint(tick=tick, cc_number=cc_number, value=val))
-
+    controls = _sparsify_to_cc(norm_cc, tick_on, duration_ticks, cc_number, rdp_epsilon)
     return velocity, attack_pct, hold_pct, controls, consensus
+
+
+def extract_tension_profile(
+    trajectories_or_speeds: list[np.ndarray],
+    tick_on: int = 0,
+    duration_ticks: int = 480,
+    fps: float = 30.0,
+    ref_jerk: float = 24.0,
+    rdp_epsilon: float = 5.5,
+) -> tuple[int, list[ControlPoint], np.ndarray]:
+    """Extract multi-signer DBA consensus muscular tension into CC71_TENSION (0..127).
+
+    First aligns and averages 1st-order speed curves via DBA (cancelling single-camera
+    landmark jitter before higher-order differentiation), then evaluates normalized
+    acceleration/jerk crispness on the denoised consensus speed envelope.
+    """
+    speed_list = [
+        np.asarray(seq, dtype=np.float64) if np.asarray(seq).ndim == 1 else compute_speed_curve(seq, fps=fps)
+        for seq in trajectories_or_speeds
+    ]
+    avg_len = int(np.clip(round(float(np.median([len(s) for s in speed_list]))), 24, 90))
+    speed_cons = dba_envelope(speed_list, target_length=avg_len, n_iter=6)
+    consensus_cc = np.clip(compute_tension_curve(speed_cons, fps=fps, ref_jerk=ref_jerk), 0.0, 127.0)
+    peak_tension = int(np.clip(round(float(np.max(consensus_cc))), 0, 127))
+    controls = _sparsify_to_cc(consensus_cc, tick_on, duration_ticks, CC71_TENSION, rdp_epsilon)
+    return peak_tension, controls, consensus_cc
+
+
+def extract_arc_profile(
+    trajectories_xyz: list[np.ndarray],
+    tick_on: int = 0,
+    duration_ticks: int = 480,
+    rdp_epsilon: float = 5.5,
+) -> tuple[int, list[ControlPoint], np.ndarray]:
+    """Extract multi-signer DBA consensus path curvature into CC74_ARC (64 = straight)."""
+    per_signer = [compute_arc_curve(traj) for traj in trajectories_xyz]
+    # Center around 0 during DBA so concave (<64) and convex (>64) stay symmetric
+    centered = [c - 64.0 for c in per_signer]
+    consensus_cc = np.clip(64.0 + dba_envelope(centered, target_length=60, n_iter=5, allow_negative=True), 0.0, 127.0)
+    idx_apex = int(np.argmax(np.abs(consensus_cc - 64.0)))
+    apex_arc = int(np.clip(round(float(consensus_cc[idx_apex])), 0, 127))
+    controls = _sparsify_to_cc(consensus_cc, tick_on, duration_ticks, CC74_ARC, rdp_epsilon)
+    return apex_arc, controls, consensus_cc
+
+
+def extract_full_kinematics_profile(
+    trajectories_xyz: list[np.ndarray],
+    tick_on: int = 0,
+    duration_ticks: int = 480,
+    fps: float = 30.0,
+    ref_median_speed: float = 2.2,
+    rdp_epsilon: float = 5.0,
+) -> dict[str, Any]:
+    """Extract complete CH2 expressive kinematics (Velocity, Attack%, Hold%, CC11, CC71, CC74)."""
+    speed_curves = [compute_speed_curve(t, fps=fps) for t in trajectories_xyz]
+    vel, atk_pct, hold_pct, cc11_pts, speed_cons = extract_expressive_profile(
+        speed_curves,
+        tick_on=tick_on,
+        duration_ticks=duration_ticks,
+        ref_median_speed=ref_median_speed,
+        rdp_epsilon=rdp_epsilon,
+    )
+    peak_tension, cc71_pts, tension_cons = extract_tension_profile(
+        trajectories_xyz,
+        tick_on=tick_on,
+        duration_ticks=duration_ticks,
+        fps=fps,
+        rdp_epsilon=rdp_epsilon + 1.0,
+    )
+    apex_arc, cc74_pts, arc_cons = extract_arc_profile(
+        trajectories_xyz,
+        tick_on=tick_on,
+        duration_ticks=duration_ticks,
+        rdp_epsilon=rdp_epsilon + 1.0,
+    )
+    all_controls = sorted(cc11_pts + cc71_pts + cc74_pts, key=lambda c: (c.tick, c.cc_number))
+    return {
+        "velocity": vel,
+        "attack_pct": atk_pct,
+        "hold_pct": hold_pct,
+        "peak_tension_cc71": peak_tension,
+        "apex_arc_cc74": apex_arc,
+        "controls": all_controls,
+        "speed_consensus": speed_cons,
+        "tension_consensus": tension_cons,
+        "arc_consensus": arc_cons,
+    }
