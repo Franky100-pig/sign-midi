@@ -169,6 +169,8 @@ function describeNMF(score, note) {
   };
 }
 
+let uiMode = 'education';
+
 function renderCatalog() {
   const pillsEl = $('cat-pills');
   const listEl = $('ex-list');
@@ -202,7 +204,7 @@ function renderCatalog() {
         <div class="ex-top">
           <span>${item.gloss}</span>
           <span style="font-weight:400;color:var(--muted);">— ${item.english}</span>
-          <span class="ex-bytes">${item.byteLen} B</span>
+          <span class="ex-bytes expert-only">${item.byteLen} B</span>
         </div>
         <div class="ex-sub">
           <span>${item.subtitle}</span>
@@ -228,11 +230,11 @@ function renderCatalog() {
       btn.innerHTML = `
         <div class="ex-top">
           <span>${item.english}</span>
-          <span class="ex-bytes">${item.byteLen} B</span>
+          <span class="ex-bytes expert-only">${item.byteLen} B</span>
         </div>
         <div class="ex-sub">
           <span style="font-family:ui-monospace,monospace;color:var(--blue);">${item.glossTitle}</span>
-          <span class="pair-tag">${item.grammarTag}</span>
+          <span class="pair-tag expert-only">${item.grammarTag}</span>
         </div>
         <div class="ex-sub"><span>${item.subtitle}</span></div>
       `;
@@ -248,30 +250,38 @@ function renderCatalog() {
 }
 
 function updateInspector(noteIdx) {
+  const isEdu = uiMode === 'education';
   const score = activeItem.score;
   const notes = score.notes;
   inspectedNoteIdx = Math.max(0, Math.min(notes.length - 1, noteIdx));
   const note = notes[inspectedNoteIdx];
   const lexMap = new Map(score.lexicon.map((e) => [e.lex_id, e]));
   const ent = lexMap.get(note.lex_id);
-  const gloss = ent?.gloss ?? 'CUSTOM';
-  const prof = WORD_PROFILES[gloss === 'IX-2' ? 'YOU' : gloss];
+  const rawGloss = ent?.gloss ?? 'CUSTOM';
+  const displayGloss = isEdu && rawGloss === 'IX-2' ? 'YOU' : rawGloss;
+  const prof = WORD_PROFILES[rawGloss === 'IX-2' ? 'YOU' : rawGloss];
 
   $('inspected-tag').textContent = notes.length > 1
-    ? `Step ${inspectedNoteIdx + 1}/${notes.length} · ${gloss}`
-    : `Single Sign · ${ent?.asl_lex_code ?? 'CUSTOM'}`;
+    ? `Word ${inspectedNoteIdx + 1} of ${notes.length} · ${displayGloss}`
+    : isEdu
+      ? displayGloss
+      : `Single Sign · ${ent?.asl_lex_code ?? 'CUSTOM'}`;
 
   if (mode === 'words') {
     $('ins-title').textContent = `${activeItem.gloss} — ${activeItem.english}`;
     $('ins-sub').textContent = activeItem.subtitle;
     $('ins-choreo').textContent = activeItem.choreography;
-    $('ins-insight').innerHTML = `<b>Why these bytes?</b> ${activeItem.insight}`;
+    $('ins-insight').innerHTML = isEdu
+      ? `<b>Learning Tip:</b> ${activeItem.eduTip || activeItem.insight}`
+      : `<b>Why these bytes?</b> ${activeItem.insight}`;
   } else {
     $('ins-title').textContent = activeItem.english;
     $('ins-sub').textContent = activeItem.subtitle;
-    const wordNote = prof ? `\n\n[Inspecting ${gloss}]: ${prof.choreography}` : '';
+    const wordNote = prof ? `\n\nStep ${inspectedNoteIdx + 1} (${displayGloss}): ${prof.choreography}` : '';
     $('ins-choreo').textContent = activeItem.choreography + wordNote;
-    $('ins-insight').innerHTML = `<b>ASL Sequence Grammar:</b> ${activeItem.insight}`;
+    $('ins-insight').innerHTML = isEdu
+      ? `<b>Learning Tip:</b> ${activeItem.eduTip || prof?.eduTip || activeItem.insight}`
+      : `<b>ASL Sequence Grammar:</b> ${activeItem.insight}`;
   }
 
   $('ins-hex').textContent = formatNoteHex(note);
@@ -296,23 +306,24 @@ function updateInspector(noteIdx) {
   const midTick = note.tick_on + note.duration * 0.45;
   const noteCC71 = Math.round(sampleCC(score, 71, midTick, 64));
   const noteCC74 = Math.round(sampleCC(score, 74, midTick, 64));
-  const arcDesc = noteCC74 >= 80 ? 'Convex Arc' : noteCC74 <= 48 ? 'Concave Scoop' : 'Linear';
-  const tensDesc = noteCC71 >= 88 ? 'Crisp Tension' : noteCC71 <= 46 ? 'Fluid Rubato' : 'Conversational';
+  const arcDesc = noteCC74 >= 80 ? 'Upward Arc' : noteCC74 <= 48 ? 'Gentle Scoop' : 'Straight Path';
+  const tensDesc = noteCC71 >= 88 ? 'Crisp & Firm' : noteCC71 <= 46 ? 'Soft & Relaxed' : 'Natural Tempo';
   $('anat-dynamics').textContent = `${tensDesc} · ${arcDesc}`;
   $('anat-dynamics-code').textContent = `vel=${note.velocity} · CC71=${noteCC71} · CC74=${noteCC74}`;
 
   const nmf = describeNMF(score, note);
-  $('anat-nmf').textContent = nmf.label;
+  $('anat-nmf').textContent = isEdu ? nmf.label.replace(/\s*\(CC\d+\)/g, '') : nmf.label;
   $('anat-nmf-code').textContent = nmf.code;
 
   renderTokenBar();
 }
 
 function renderTokenBar() {
+  const isEdu = uiMode === 'education';
   const bar = $('token-bar');
   const score = activeItem.score;
   const lexMap = new Map(score.lexicon.map((e) => [e.lex_id, e]));
-  bar.innerHTML = `<span class="lbl">${score.notes.length > 1 ? 'Click step to inspect / jump:' : 'Active SignNote:'}</span>`;
+  bar.innerHTML = `<span class="lbl">${score.notes.length > 1 ? 'Click any word to jump:' : (isEdu ? 'Current Sign:' : 'Active SignNote:')}</span>`;
 
   score.notes.forEach((n, idx) => {
     if (idx > 0) {
@@ -321,11 +332,11 @@ function renderTokenBar() {
       arr.textContent = '→';
       bar.appendChild(arr);
     }
-    const gloss = lexMap.get(n.lex_id)?.gloss ?? `Step ${idx + 1}`;
+    const rawGloss = lexMap.get(n.lex_id)?.gloss ?? `Step ${idx + 1}`;
     const btn = document.createElement('button');
     btn.className = 'tok-btn' + (idx === inspectedNoteIdx ? ' inspected' : '');
     btn.dataset.idx = String(idx);
-    btn.textContent = gloss;
+    btn.textContent = isEdu && rawGloss === 'IX-2' ? 'YOU' : rawGloss;
     btn.onclick = () => {
       currentTick = n.tick_on + 8;
       updateInspector(idx);
@@ -405,10 +416,12 @@ async function selectExample(item) {
 }
 
 function renderMiniRoll() {
+  if (uiMode === 'education') return;
   const canvas = $('mini-roll');
+  if (!canvas) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const w = canvas.clientWidth || 620;
-  const h = canvas.clientHeight || 126;
+  const w = Math.max(200, canvas.clientWidth || 620);
+  const h = Math.max(96, canvas.clientHeight || 126);
   canvas.width = w * dpr;
   canvas.height = h * dpr;
   const ctx = canvas.getContext('2d');
@@ -418,7 +431,7 @@ function renderMiniRoll() {
   ctx.fillRect(0, 0, w, h);
 
   const score = activeItem.score;
-  const padL = 56, gw = w - padL - 12;
+  const padL = 56, gw = Math.max(60, w - padL - 12);
   const xOf = (t) => padL + (t / totalTicks) * gw;
 
   const lanes = [
@@ -524,11 +537,11 @@ function setPlaybackRate(next, persist = true) {
 
 function stepBySeconds(deltaSec) {
   const score = activeItem?.score;
-  if (!score) return;
+  if (!score || totalTicks <= 0) return;
   playing = false;
   $('play').textContent = 'Play';
   const deltaTicks = deltaSec * score.ppqn;
-  currentTick = (currentTick + deltaTicks + totalTicks) % totalTicks;
+  currentTick = ((currentTick + deltaTicks) % totalTicks + totalTicks) % totalTicks;
   if (avatar?.studio?.trailLine && Math.abs(deltaSec) > 0.2) avatar.studio.updateTrail(true);
   renderMiniRoll();
 }
@@ -573,10 +586,64 @@ window.addEventListener('keydown', (e) => {
     stepBySeconds(0.08);
   }
 });
+function syncNmfButtonText() {
+  if (!$('toggle-nmf')) return;
+  if (uiMode === 'education') {
+    $('toggle-nmf').textContent = nmfEnabled ? 'Facial Expression: ON' : 'Facial Expression: OFF';
+  } else {
+    $('toggle-nmf').textContent = nmfEnabled ? 'CH3 Facial NMF: ON' : 'CH3 Facial NMF: FLAT';
+  }
+  $('toggle-nmf').classList.toggle('off', !nmfEnabled);
+}
+
+function applyUiMode(nextMode, persist = true) {
+  uiMode = nextMode === 'expert' ? 'expert' : 'education';
+  const isEdu = uiMode === 'education';
+  document.body.dataset.ui = uiMode;
+  $('ui-edu')?.classList.toggle('active', isEdu);
+  $('ui-exp')?.classList.toggle('exp-active', !isEdu);
+
+  if ($('hdr-title')) $('hdr-title').textContent = isEdu ? 'Learn Examples' : 'Worked Examples';
+  if ($('nav-studio')) $('nav-studio').textContent = isEdu ? 'Studio' : 'Studio (A/B + Piano Roll)';
+  if ($('nav-examples')) $('nav-examples').textContent = isEdu ? 'Learn Examples' : 'Worked Examples';
+  if ($('nav-symbols')) $('nav-symbols').textContent = isEdu ? 'Hand Explorer' : 'Symbol Lab';
+  if ($('lib-title')) $('lib-title').textContent = isEdu ? 'ASL Practice Library' : 'Curated ASL Library';
+  if ($('mode-words')) $('mode-words').textContent = `Common Words (${WORKED_WORDS.length})`;
+  if ($('mode-sentences')) $('mode-sentences').textContent = isEdu ? `Sentences (${WORKED_SENTENCES.length})` : `Worked Sentences (${WORKED_SENTENCES.length})`;
+  if ($('seq-run')) $('seq-run').textContent = isEdu ? 'Play Sequence' : 'Compile & Play';
+  if ($('seq-input')) {
+    $('seq-input').placeholder = isEdu
+      ? 'e.g. HELLO -> NICE -> MEET -> YOU   or   PLEASE -> AGAIN'
+      : 'e.g. HELLO [warm] -> NICE -> MEET -> YOU   or   {1H imrp:flat @TRUNK >circle}';
+  }
+  if ($('ins-head-title')) $('ins-head-title').textContent = isEdu ? 'How to Sign This' : 'Meaning ↔ SignMIDI Byte Anatomy';
+  if ($('lbl-handshape')) $('lbl-handshape').textContent = isEdu ? 'Active Fingers & Curl' : 'Selected Fingers (5-Bit Mask) & Flexion';
+  if ($('lbl-signtype')) $('lbl-signtype').textContent = isEdu ? 'One or Two Hands' : 'Hand Coordination';
+  if ($('lbl-location')) $('lbl-location').textContent = isEdu ? 'Body Position' : 'Body Anchor Location';
+  if ($('lbl-movement')) $('lbl-movement').textContent = isEdu ? 'Hand Path' : 'Wrist Path Trajectory';
+  if ($('lbl-dynamics')) $('lbl-dynamics').textContent = isEdu ? 'Motion Feel' : 'CH2 Kinematics Groove';
+  if ($('lbl-nmf')) $('lbl-nmf').textContent = isEdu ? 'Facial Expression & Head' : 'CH3 Non-Manual Facial Grammar (Brows / Head / Mouth)';
+  if ($('open-lab')) $('open-lab').textContent = isEdu ? 'Inspect Handshape Close-Up →' : 'Tweak Note in Symbol Lab →';
+  if ($('open-studio')) $('open-studio').textContent = isEdu ? 'Compare in Studio →' : 'Compare Linear vs. Expressive in A/B Studio →';
+
+  syncNmfButtonText();
+  if (activeItem?.score) updateInspector(inspectedNoteIdx);
+  if (persist) {
+    try { sessionStorage.setItem('signmidi_ui_mode', uiMode); } catch {}
+  }
+  requestAnimationFrame(() => {
+    window.dispatchEvent(new Event('resize'));
+    if (activeItem?.score) renderMiniRoll();
+  });
+}
+
+if ($('ui-edu')) $('ui-edu').onclick = () => applyUiMode('education', true);
+if ($('ui-exp')) $('ui-exp').onclick = () => applyUiMode('expert', true);
+if ($('banner-to-edu')) $('banner-to-edu').onclick = () => applyUiMode('education', true);
+
 $('toggle-nmf').onclick = () => {
   nmfEnabled = !nmfEnabled;
-  $('toggle-nmf').textContent = nmfEnabled ? 'CH3 Facial NMF: ON' : 'CH3 Facial NMF: FLAT';
-  $('toggle-nmf').classList.toggle('off', !nmfEnabled);
+  syncNmfButtonText();
   renderMiniRoll();
 };
 $('scrub').oninput = (e) => {
@@ -606,7 +673,7 @@ $('open-studio').onclick = () => {
       byteLen: activeItem.byteLen,
     }));
   } catch {}
-  location.href = `./index.html?from=examples&id=${encodeURIComponent(activeItem.id)}&speed=${encodeURIComponent(playbackRate)}`;
+  location.href = `./index.html?from=examples&id=${encodeURIComponent(activeItem.id)}&speed=${encodeURIComponent(playbackRate)}&ui=${encodeURIComponent(uiMode)}`;
 };
 
 $('open-lab').onclick = () => {
@@ -618,6 +685,7 @@ $('open-lab').onclick = () => {
   const q = new URLSearchParams({
     from: 'examples',
     label: gloss,
+    ui: uiMode,
     speed: String(playbackRate),
     mask: String(note.selected_fingers),
     flex: String(note.flexion),
@@ -632,6 +700,7 @@ $('open-lab').onclick = () => {
     cc22: String(Math.round(sampleCC(score, 22, mid, 64))),
     cc23: String(Math.round(sampleCC(score, 23, mid, 0))),
   });
+  if (uiMode === 'education') q.set('view', 'hand');
   location.href = `./symbols.html?${q.toString()}`;
 };
 
@@ -663,7 +732,9 @@ async function runCustomSequence(text) {
     const compiled = compileSequenceText(text);
     seqInputEl.classList.remove('invalid');
     seqFeedbackEl.className = 'seq-feedback ok';
-    seqFeedbackEl.textContent = `Compiled ${compiled.steps.length} ${compiled.steps.length === 1 ? 'action' : 'actions'} (${compiled.glossTitle}) → ${compiled.byteLen} B .smid`;
+    seqFeedbackEl.textContent = uiMode === 'education'
+      ? `Playing ${compiled.steps.length} ${compiled.steps.length === 1 ? 'sign' : 'signs'}: ${compiled.glossTitle}`
+      : `Compiled ${compiled.steps.length} ${compiled.steps.length === 1 ? 'action' : 'actions'} (${compiled.glossTitle}) → ${compiled.byteLen} B .smid`;
     mode = 'custom';
     $('mode-words').classList.remove('active');
     $('mode-sentences').classList.remove('active');
@@ -678,7 +749,7 @@ async function runCustomSequence(text) {
 if (seqPresetsEl) {
   for (const p of SEQUENCE_PRESETS) {
     const chip = document.createElement('button');
-    chip.className = 'seq-chip';
+    chip.className = 'seq-chip' + (p.expertOnly ? ' expert-only' : '');
     chip.type = 'button';
     chip.textContent = p.label;
     chip.title = p.text;
@@ -702,9 +773,18 @@ if (seqInputEl) {
 }
 
 async function boot() {
-  avatar = await createAvatar($('stage'), 0xff9d4c, 'load', { showTrail: true });
-
   const params = new URLSearchParams(location.search);
+  if (params.has('ui')) {
+    applyUiMode(params.get('ui'), true);
+  } else {
+    try {
+      const savedUi = sessionStorage.getItem('signmidi_ui_mode');
+      applyUiMode(savedUi === 'expert' ? 'expert' : 'education', false);
+    } catch {
+      applyUiMode('education', false);
+    }
+  }
+  avatar = await createAvatar($('stage'), 0xff9d4c, 'load', { showTrail: true });
   if (params.has('speed')) {
     setPlaybackRate(parseFloat(params.get('speed')), true);
   } else {
