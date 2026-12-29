@@ -50,7 +50,15 @@
     .phrase-map .tok.now { border-color: var(--orange); color: #08111f; background: var(--orange); font-weight: 700; }
     .vp-foot { display: flex; gap: 14px; flex-wrap: wrap; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
     .vp-foot b { color: var(--text); font-weight: 500; }
-    .transport { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; flex-wrap: wrap; }
+    .transport { display: flex; align-items: center; gap: 9px; margin: 14px 0 10px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; flex-wrap: wrap; }
+    .speed-ctrl { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; padding: 4px 8px; border-radius: 9px; background: #111620; border: 1px solid var(--border); }
+    .speed-lbl { font-size: 11.5px; color: var(--muted); font-weight: 600; margin-right: 2px; }
+    .speed-pill { padding: 4px 8px; border-radius: 6px; font: 600 11.5px ui-monospace, monospace; background: var(--panel-2); color: var(--muted); border: 1px solid transparent; cursor: pointer; }
+    .speed-pill:hover { color: var(--text); border-color: var(--blue); }
+    .speed-pill.active { background: rgba(63, 208, 201, .18); color: var(--teal); border-color: var(--teal); }
+    #rate { width: 88px; accent-color: var(--teal); cursor: pointer; }
+    .speed-val { font: 700 12px ui-monospace, monospace; color: var(--teal); min-width: 42px; text-align: right; }
+    .step-btn { padding: 6px 9px; font: 600 12px ui-monospace, monospace; }
     #scrub { flex: 1; min-width: 140px; accent-color: var(--blue); }
     #clock { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 90px; text-align: right; }
     .roll-wrap { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
@@ -132,11 +140,21 @@
     </div>
 
     <div class="transport">
-      <button id="play" class="primary">Pause</button>
-      <button id="restart">Restart</button>
-      <label class="sub">Speed</label>
-      <select id="rate"><option value="0.45">0.45× Slow</option><option value="0.62" selected>0.62× Calm</option><option value="0.85">0.85×</option><option value="1.1">1.1×</option></select>
-      <input id="scrub" type="range" min="0" max="1000" value="0" />
+      <button id="play" class="primary" title="Play / Pause (Space)">Pause</button>
+      <button id="restart" title="Replay from start">Restart</button>
+      <button id="step-back" class="step-btn" title="Step back 80ms (Left Arrow)">‹ Step</button>
+      <button id="step-fwd" class="step-btn" title="Step forward 80ms (Right Arrow)">Step ›</button>
+      <div class="speed-ctrl" role="group" aria-label="Playback speed">
+        <span class="speed-lbl">Speed:</span>
+        <button type="button" class="speed-pill" data-speed="0.25" title="0.25× Study finger detail">0.25×</button>
+        <button type="button" class="speed-pill" data-speed="0.5" title="0.5× Slow motion">0.5×</button>
+        <button type="button" class="speed-pill active" data-speed="0.75" title="0.75× Calm learning speed">0.75×</button>
+        <button type="button" class="speed-pill" data-speed="1" title="1.0× Standard speed">1×</button>
+        <button type="button" class="speed-pill" data-speed="1.25" title="1.25× Brisk">1.25×</button>
+        <input id="rate" type="range" min="0.20" max="1.50" step="0.05" value="0.75" aria-label="Fine playback speed" title="Fine speed slider (0.20× – 1.50×, or press [ / ])" />
+        <span class="speed-val" id="rate-val">0.75×</span>
+      </div>
+      <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Timeline scrubber" />
       <span id="clock">0.00 / 2.50 s</span>
       <span id="status" class="error"></span>
     </div>

@@ -7,7 +7,8 @@ let score = null;
 let totalTicks = 1200;
 let currentTick = 0;
 let playing = true;
-let playbackRate = 0.62;
+let playbackRate = 0.75;
+let userLockedSpeed = false;
 let originalCC21 = null;
 let questionMode = true;
 let lastFrame = performance.now();
@@ -243,9 +244,65 @@ function renderRoll() {
 // ---------------------------------------------------------------------------
 // UI & main loop
 // ---------------------------------------------------------------------------
+function formatSpeed(v) {
+  return `${v.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')}×`;
+}
+
+function setPlaybackRate(next, persist = true) {
+  const clamped = Math.max(0.20, Math.min(1.50, Math.round(Number(next) * 20) / 20 || 0.75));
+  playbackRate = clamped;
+  if ($('rate')) $('rate').value = String(clamped);
+  if ($('rate-val')) $('rate-val').textContent = formatSpeed(clamped);
+  document.querySelectorAll('.speed-pill[data-speed]').forEach((btn) => {
+    btn.classList.toggle('active', Math.abs(Number(btn.dataset.speed) - clamped) < 0.026);
+  });
+  if (persist) {
+    userLockedSpeed = true;
+    try { sessionStorage.setItem('signmidi_playback_rate', String(clamped)); } catch {}
+  }
+}
+
+function stepBySeconds(deltaSec) {
+  if (!score) return;
+  playing = false;
+  $('play').textContent = 'Play';
+  const deltaTicks = deltaSec * score.ppqn;
+  currentTick = (currentTick + deltaTicks + totalTicks) % totalTicks;
+  renderRoll();
+}
+
 $('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; };
-$('restart').onclick = () => { currentTick = 0; };
-$('rate').onchange = (e) => { playbackRate = parseFloat(e.target.value); };
+$('restart').onclick = () => { currentTick = 0; renderRoll(); };
+if ($('step-back')) $('step-back').onclick = () => stepBySeconds(-0.08);
+if ($('step-fwd')) $('step-fwd').onclick = () => stepBySeconds(0.08);
+if ($('rate')) {
+  $('rate').oninput = (e) => setPlaybackRate(parseFloat(e.target.value), true);
+  $('rate').onchange = (e) => setPlaybackRate(parseFloat(e.target.value), true);
+}
+document.querySelectorAll('.speed-pill[data-speed]').forEach((btn) => {
+  btn.onclick = () => setPlaybackRate(parseFloat(btn.dataset.speed), true);
+});
+window.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    $('play').click();
+  } else if (e.key === '[') {
+    e.preventDefault();
+    setPlaybackRate(playbackRate - 0.10, true);
+  } else if (e.key === ']') {
+    e.preventDefault();
+    setPlaybackRate(playbackRate + 0.10, true);
+  } else if (e.key === 'ArrowLeft') {
+    e.preventDefault();
+    stepBySeconds(-0.08);
+  } else if (e.key === 'ArrowRight') {
+    e.preventDefault();
+    stepBySeconds(0.08);
+  }
+});
 $('scrub').oninput = (e) => { currentTick = (parseFloat(e.target.value) / 1000) * totalTicks; renderRoll(); };
 $('toggle-grammar').onclick = () => {
   if (!score || !originalCC21.length) return;
