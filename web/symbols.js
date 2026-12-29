@@ -159,6 +159,7 @@ const state = {
   asl_lex_code: 'CUSTOM',
   source: 'phoneme synthesizer',
   playing: true,
+  playbackRate: 0.75,
 };
 let activeSymbol = null;
 let avatar = null;
@@ -338,7 +339,46 @@ $('reset').onclick = () => {
   first._el = listEl.firstElementChild;
   showSymbol(first, 'Handshape');
 };
+function formatSpeed(v) {
+  return `${v.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')}×`;
+}
+
+function setPlaybackRate(next, persist = true) {
+  const clamped = Math.max(0.20, Math.min(1.50, Math.round(Number(next) * 20) / 20 || 0.75));
+  state.playbackRate = clamped;
+  if ($('rate')) $('rate').value = String(clamped);
+  if ($('rate-val')) $('rate-val').textContent = formatSpeed(clamped);
+  document.querySelectorAll('.speed-pill[data-speed]').forEach((btn) => {
+    btn.classList.toggle('active', Math.abs(Number(btn.dataset.speed) - clamped) < 0.026);
+  });
+  if (persist) {
+    try { sessionStorage.setItem('signmidi_playback_rate', String(clamped)); } catch {}
+  }
+}
+
 $('play').onclick = () => { state.playing = !state.playing; $('play').textContent = state.playing ? 'Pause' : 'Play'; };
+if ($('rate')) {
+  $('rate').oninput = (e) => setPlaybackRate(parseFloat(e.target.value), true);
+  $('rate').onchange = (e) => setPlaybackRate(parseFloat(e.target.value), true);
+}
+document.querySelectorAll('.speed-pill[data-speed]').forEach((btn) => {
+  btn.onclick = () => setPlaybackRate(parseFloat(btn.dataset.speed), true);
+});
+window.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    $('play').click();
+  } else if (e.key === '[') {
+    e.preventDefault();
+    setPlaybackRate(state.playbackRate - 0.10, true);
+  } else if (e.key === ']') {
+    e.preventDefault();
+    setPlaybackRate(state.playbackRate + 0.10, true);
+  }
+});
 let closeUp = false;
 $('view').onclick = () => {
   closeUp = !closeUp;
@@ -384,7 +424,7 @@ function movementDeltaMeters(move, t) {
   }
 }
 
-export function applyPhonemePose(bone, time) {
+export function applyPhonemePose(bone, time = nowSec) {
   const t = time * (0.45 + state.cc[11] / 180);
   const pose = restingPose();
   const base = LOCATION_ANCHORS[LOCATIONS[state.major_location]] ?? LOCATION_ANCHORS.NEUTRAL_SPACE;
@@ -435,6 +475,16 @@ export function applyPhonemePose(bone, time) {
 async function boot() {
   avatar = await createAvatar($('stage'), 0x4c9aff, 'load');
   const params = new URLSearchParams(location.search);
+  if (params.has('speed')) {
+    setPlaybackRate(parseFloat(params.get('speed')), true);
+  } else {
+    try {
+      const savedSpeed = parseFloat(sessionStorage.getItem('signmidi_playback_rate'));
+      setPlaybackRate(Number.isFinite(savedSpeed) ? savedSpeed : 0.75, false);
+    } catch {
+      setPlaybackRate(0.75, false);
+    }
+  }
   if (params.get('from') === 'examples') {
     state.mode = 'phoneme';
     state.gloss = null;
@@ -480,7 +530,7 @@ async function boot() {
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    if (state.playing) nowSec += dt;
+    if (state.playing) nowSec += dt * state.playbackRate;
     const expression = {
       browRaise: Math.max(0, (state.cc[20] - 64) / 63),
       browFurrow: Math.max(0, (state.cc[21] - 64) / 63),
@@ -493,7 +543,7 @@ async function boot() {
       const u = 0.08 + ((nowSec * (0.32 + state.cc[11] / 260)) % 0.82);
       avatar.setPose(clip, u * clip.duration, expression, now / 1000, state.cc[11], state.gloss, null, null, state.cc[71]);
     } else if (state.mode === 'phoneme') {
-      avatar.setPose(null, 0, expression, now / 1000, state.cc[11], 'phoneme', applyPhonemePose, null, state.cc[71]);
+      avatar.setPose(null, 0, expression, now / 1000, state.cc[11], 'phoneme', (bone) => applyPhonemePose(bone, nowSec), null, state.cc[71]);
     } else {
       avatar.setPose(null, 0, expression, now / 1000, state.cc[11], null, null, null, state.cc[71]);
     }
