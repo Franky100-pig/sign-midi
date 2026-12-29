@@ -109,6 +109,14 @@ const CATALOG = {
       desc: 'Fast attack / crisp velocity envelope — accelerates the movement phase within the note.' },
     { name: 'CC11 soft groove', code: 'CC11=8', cc: { 11: 8 },
       desc: 'Slow, held velocity envelope — stretches the onset and softens the stroke.' },
+    { name: 'CC71 crisp tension', code: 'CC71=118', cc: { 71: 118, 11: 108 },
+      desc: 'High muscular crispness / jerk — snappy joint stiffness and decisive post-stroke arrest (e.g. STOP, NO).' },
+    { name: 'CC71 fluid rubato', code: 'CC71=18', cc: { 71: 18, 11: 42 },
+      desc: 'Low muscular tension — relaxed, liquid follow-through across wrist and fingers.' },
+    { name: 'CC74 convex arc', code: 'CC74=116', movement_type: 1, cc: { 74: 116 },
+      desc: 'Positive path curvature (>64) — bows a straight stroke upward into a lifted rainbow arc.' },
+    { name: 'CC74 concave scoop', code: 'CC74=14', movement_type: 1, cc: { 74: 14 },
+      desc: 'Negative path curvature (<64) — dips a stroke downward into an underhand concave scoop.' },
   ],
   'Word / Gloss': [
     { name: 'IX-2 (you)', code: 'IX_2', gloss: 'IX-2', asl_lex_code: 'IX_2', source: 'CC0 mocap',
@@ -145,7 +153,7 @@ const state = {
   sign_type: 0,
   major_location: 4,
   movement_type: 1,
-  cc: { 11: 64, 20: 64, 21: 64, 22: 64, 23: 0 },
+  cc: { 11: 64, 71: 64, 74: 64, 20: 64, 21: 64, 22: 64, 23: 0 },
   mode: 'phoneme',
   gloss: null,
   asl_lex_code: 'CUSTOM',
@@ -174,9 +182,9 @@ function syncControlsFromState() {
   $('c-signtype').value = String(state.sign_type);
   $('c-location').value = String(state.major_location);
   $('c-movement').value = String(state.movement_type);
-  for (const cc of [11, 20, 21, 22, 23]) {
-    $(`c-cc${cc}`).value = String(state.cc[cc]);
-    $(`v-cc${cc}`).textContent = String(state.cc[cc]);
+  for (const cc of [11, 71, 74, 20, 21, 22, 23]) {
+    if ($(`c-cc${cc}`)) $(`c-cc${cc}`).value = String(state.cc[cc]);
+    if ($(`v-cc${cc}`)) $(`v-cc${cc}`).textContent = String(state.cc[cc]);
   }
 }
 
@@ -215,9 +223,9 @@ function showSymbol(item, category) {
     state.sign_type = item.sign_type ?? 0;
     state.major_location = item.major_location ?? 4;
     state.movement_type = item.movement_type ?? 1;
-    state.cc = { 11: 64, 20: 64, 21: 64, 22: 64, 23: 0, ...(item.cc ?? {}) };
+    state.cc = { 11: 64, 71: 64, 74: 64, 20: 64, 21: 64, 22: 64, 23: 0, ...(item.cc ?? {}) };
   } else {
-    state.cc = { 11: 64, 20: 64, 21: 64, 22: 64, 23: 0, ...(item.cc ?? {}) };
+    state.cc = { 11: 64, 71: 64, 74: 64, 20: 64, 21: 64, 22: 64, 23: 0, ...(item.cc ?? {}) };
   }
   syncControlsFromState();
   $('sym-title').textContent = `${category} · ${item.name}`;
@@ -231,6 +239,7 @@ function showSymbol(item, category) {
     `<span class="chip">flex=${state.flexion}</span>`,
     `<span class="chip">loc=${state.major_location}</span>`,
     `<span class="chip">move=${state.movement_type}</span>`,
+    `<span class="chip">CC71=${state.cc[71]} · CC74=${state.cc[74]}</span>`,
     `<span class="chip">CC21=${state.cc[21]}</span>`,
   ].join('');
   $('sym-json').textContent = JSON.stringify(currentScore(), null, 2);
@@ -289,24 +298,25 @@ function composerChanged() {
   state.sign_type = Number($('c-signtype').value);
   state.major_location = Number($('c-location').value);
   state.movement_type = Number($('c-movement').value);
-  for (const cc of [11, 20, 21, 22, 23]) state.cc[cc] = Number($(`c-cc${cc}`).value);
+  for (const cc of [11, 71, 74, 20, 21, 22, 23]) state.cc[cc] = Number($(`c-cc${cc}`).value);
   syncControlsFromState();
   $('mode').textContent = state.mode;
   $('gloss').textContent = '—';
   $('source').textContent = state.source;
   $('sym-title').textContent = 'Custom SignNote · CH0 + CH2/CH3';
-  $('sym-desc').textContent = 'Live phoneme synthesis: selected fingers + flexion drive the 15 finger joints; major location + movement drive 2-bone analytical arm IK; CC11–23 drive groove and 3D brow/gaze grammar.';
+  $('sym-desc').textContent = 'Live phoneme synthesis: selected fingers + flexion drive the 15 finger joints; major location + movement + CC74 arc drive 2-bone analytical arm IK; CC11/CC71 drive groove & muscular crispness; CC20–23 drive 3D brow/gaze grammar.';
   $('sym-chips').innerHTML = [
     `<span class="chip">mask=${state.selected_fingers}</span>`,
     `<span class="chip">flex=${state.flexion}</span>`,
     `<span class="chip">type=${state.sign_type}</span>`,
     `<span class="chip">loc=${state.major_location}</span>`,
     `<span class="chip">move=${state.movement_type}</span>`,
+    `<span class="chip">CC71=${state.cc[71]} · CC74=${state.cc[74]}</span>`,
   ].join('');
   $('sym-json').textContent = JSON.stringify(currentScore(), null, 2);
 }
 document.querySelectorAll('[data-finger]').forEach((el) => (el.onchange = composerChanged));
-for (const id of ['c-flexion', 'c-signtype', 'c-location', 'c-movement', 'c-cc11', 'c-cc20', 'c-cc21', 'c-cc22', 'c-cc23']) {
+for (const id of ['c-flexion', 'c-signtype', 'c-location', 'c-movement', 'c-cc11', 'c-cc71', 'c-cc74', 'c-cc20', 'c-cc21', 'c-cc22', 'c-cc23']) {
   $(id).onchange = composerChanged;
   $(id).oninput = composerChanged;
 }
@@ -379,9 +389,11 @@ export function applyPhonemePose(bone, time) {
   const pose = restingPose();
   const base = LOCATION_ANCHORS[LOCATIONS[state.major_location]] ?? LOCATION_ANCHORS.NEUTRAL_SPACE;
   const [dx, dy, dz, twist] = movementDeltaMeters(state.movement_type, t);
+  const arcNorm = ((state.cc[74] ?? 64) - 64) / 63;
+  const arcBowY = arcNorm * 0.11 * Math.abs(Math.sin(t * 1.4));
 
   solveArm(pose, 'Right', {
-    wrist: [base.wrist[0] + dx, base.wrist[1] + dy, base.wrist[2] + dz],
+    wrist: [base.wrist[0] + dx, base.wrist[1] + dy + arcBowY, base.wrist[2] + dz],
     palm: base.palm,
     fingers: base.fingers,
   });
@@ -391,8 +403,9 @@ export function applyPhonemePose(bone, time) {
   if (st === 1 || st === 2 || st === 3) {
     const phaseT = st === 1 ? t + Math.PI / 1.4 : t;
     const [lx, ly, lz] = movementDeltaMeters(state.movement_type, phaseT);
+    const leftArcY = arcNorm * 0.11 * Math.abs(Math.sin(phaseT * 1.4));
     solveArm(pose, 'Left', {
-      wrist: [-base.wrist[0] - lx, base.wrist[1] + ly, base.wrist[2] + lz],
+      wrist: [-base.wrist[0] - lx, base.wrist[1] + ly + leftArcY, base.wrist[2] + lz],
       palm: [-base.palm[0], base.palm[1], base.palm[2]],
       fingers: [-base.fingers[0], base.fingers[1], base.fingers[2]],
     });
@@ -432,7 +445,7 @@ async function boot() {
     if (params.has('type')) state.sign_type = Math.max(0, Math.min(4, Number(params.get('type'))));
     if (params.has('loc')) state.major_location = Math.max(0, Math.min(5, Number(params.get('loc'))));
     if (params.has('move')) state.movement_type = Math.max(0, Math.min(7, Number(params.get('move'))));
-    for (const cc of [11, 20, 21, 22, 23]) {
+    for (const cc of [11, 71, 74, 20, 21, 22, 23]) {
       if (params.has(`cc${cc}`)) state.cc[cc] = Math.max(0, Math.min(127, Number(params.get(`cc${cc}`))));
     }
     syncControlsFromState();
@@ -441,13 +454,14 @@ async function boot() {
     $('gloss').textContent = lbl;
     $('source').textContent = 'worked example → phoneme tweak';
     $('sym-title').textContent = `Tweak Worked Example · ${lbl}`;
-    $('sym-desc').textContent = `Loaded phonological parameters from "${lbl}". Try flipping Flexion (e.g. Flat ↔ Closed for PLEASE ↔ SORRY) or MajorLocation to see how 1 byte alters meaning!`;
+    $('sym-desc').textContent = `Loaded phonological parameters from "${lbl}". Try flipping Flexion (e.g. Flat ↔ Closed for PLEASE ↔ SORRY), CC71 Tension, or CC74 Arc to see how 1 byte alters performance!`;
     $('sym-chips').innerHTML = [
       `<span class="chip">mask=${state.selected_fingers}</span>`,
       `<span class="chip">flex=${state.flexion}</span>`,
       `<span class="chip">type=${state.sign_type}</span>`,
       `<span class="chip">loc=${state.major_location}</span>`,
       `<span class="chip">move=${state.movement_type}</span>`,
+      `<span class="chip">CC71=${state.cc[71]} · CC74=${state.cc[74]}</span>`,
       `<span class="chip">CC20=${state.cc[20]} · CC21=${state.cc[21]}</span>`,
     ].join('');
     $('sym-json').textContent = JSON.stringify(currentScore(), null, 2);
@@ -477,11 +491,11 @@ async function boot() {
     if (state.mode === 'gloss' && glossClip?.clip) {
       const clip = glossClip.clip;
       const u = 0.08 + ((nowSec * (0.32 + state.cc[11] / 260)) % 0.82);
-      avatar.setPose(clip, u * clip.duration, expression, now / 1000, state.cc[11], state.gloss);
+      avatar.setPose(clip, u * clip.duration, expression, now / 1000, state.cc[11], state.gloss, null, null, state.cc[71]);
     } else if (state.mode === 'phoneme') {
-      avatar.setPose(null, 0, expression, now / 1000, state.cc[11], 'phoneme', applyPhonemePose);
+      avatar.setPose(null, 0, expression, now / 1000, state.cc[11], 'phoneme', applyPhonemePose, null, state.cc[71]);
     } else {
-      avatar.setPose(null, 0, expression, now / 1000, state.cc[11]);
+      avatar.setPose(null, 0, expression, now / 1000, state.cc[11], null, null, null, state.cc[71]);
     }
     if (closeUp) {
       avatar.root.updateMatrixWorld(true);
