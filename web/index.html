@@ -61,6 +61,18 @@
     footer { margin-top: 12px; font-size: 12px; color: var(--muted); line-height: 1.7; }
     .error { color: var(--danger); font-size: 12px; }
     .loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; pointer-events: none; }
+    .seq-box { background: var(--panel); border: 1px solid var(--border); border-radius: 11px; padding: 10px 14px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 7px; }
+    .seq-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .seq-lbl { font-weight: 600; font-size: 12.5px; color: var(--teal); white-space: nowrap; }
+    .seq-in { flex: 1; min-width: 240px; background: #10151e; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px 11px; font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; outline: none; }
+    .seq-in:focus { border-color: var(--blue); }
+    .seq-in.invalid { border-color: var(--danger); background: rgba(255, 107, 107, .06); }
+    .seq-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
+    .seq-chip { border: 1px solid var(--border); background: var(--panel-2); color: var(--text); border-radius: 999px; padding: 2px 9px; font-size: 11px; cursor: pointer; }
+    .seq-chip:hover { border-color: var(--teal); color: var(--teal); }
+    .seq-msg { font: 12px ui-monospace, monospace; padding: 6px 10px; border-radius: 7px; display: none; }
+    .seq-msg.ok { display: block; color: #9ef0dc; background: rgba(63, 208, 201, .10); border: 1px solid rgba(63, 208, 201, .30); }
+    .seq-msg.err { display: block; color: #ffb3b3; background: rgba(255, 107, 107, .12); border: 1px solid rgba(255, 107, 107, .42); }
     @media (max-width: 820px) { .viewports { grid-template-columns: 1fr; } }
   </style>
 </head>
@@ -87,6 +99,25 @@
   </header>
 
   <main>
+    <section class="seq-box" aria-label="Live SignMIDI sequence input">
+      <div class="seq-row">
+        <label class="seq-lbl" for="seq-input">Sequence Input:</label>
+        <input
+          id="seq-input"
+          class="seq-in"
+          type="text"
+          spellcheck="false"
+          placeholder="Type signs or {phoneme} blocks, e.g. YOU -> GO -> WHERE?   or   {1H imrp:flat @TRUNK >circle}"
+          value="YOU -> GO -> WHERE?"
+        />
+        <button id="seq-run" class="primary">Compile &amp; Play</button>
+      </div>
+      <div class="seq-chips" id="seq-presets">
+        <span>Try:</span>
+      </div>
+      <div id="seq-feedback" class="seq-msg" role="alert" aria-live="polite"></div>
+    </section>
+
     <div class="viewports">
       <section class="viewport">
         <div class="vp-head"><span class="dot"></span><span class="vp-title">Gen-1 baseline</span><span class="vp-tag">constant tempo · neutral face</span></div>
@@ -94,9 +125,9 @@
         <div class="vp-foot"><span>Gloss: <b id="gloss-a">—</b></span><span>Source: <b id="src-a">—</b></span><span>Brow CC21: <b id="brow-a">64</b></span></div>
       </section>
       <section class="viewport">
-        <div class="vp-head"><span class="dot exp"></span><span class="vp-title">SignMIDI expressive</span><span class="vp-tag">CC11 groove · 3D NMF + trail</span></div>
+        <div class="vp-head"><span class="dot exp"></span><span class="vp-title">SignMIDI expressive</span><span class="vp-tag">CC11/71/74 kinematics · 3D NMF + trail</span></div>
         <div class="stage" id="stage-b"><div class="loading" id="load-b">Loading avatar…</div><div class="stage-badge" id="badge-b"><b>—</b><span class="sym-params"></span></div></div>
-        <div class="vp-foot"><span>Gloss: <b id="gloss-b">—</b></span><span>Source: <b id="src-b">—</b></span><span>CC11: <b id="speed-b">0</b></span><span>CC20: <b id="cc20-b">64</b></span><span>CC21: <b id="brow-b">64</b></span><span>CC23: <b id="cc23-b">0</b></span></div>
+        <div class="vp-foot"><span>Gloss: <b id="gloss-b">—</b></span><span>Source: <b id="src-b">—</b></span><span>CC11: <b id="speed-b">0</b></span><span>CC71: <b id="cc71-b">64</b></span><span>CC74: <b id="cc74-b">64</b></span><span>CC20: <b id="cc20-b">64</b></span><span>CC21: <b id="brow-b">64</b></span><span>CC23: <b id="cc23-b">0</b></span></div>
       </section>
     </div>
 
@@ -114,9 +145,11 @@
       <div class="roll-head">
         <span class="key"><i class="swatch" style="background:var(--blue)"></i> CH0 Dominant hand</span>
         <span class="key"><i class="swatch" style="background:var(--orange)"></i> Velocity</span>
-        <span class="key"><i class="swatch" style="background:var(--teal)"></i> CC11 Speed env</span>
-        <span class="key"><i class="swatch" style="background:var(--purple)"></i> CC21 Brow furrow</span>
-        <span class="key"><i class="swatch" style="background:#5ad1ff"></i> CC20 Brow raise</span>
+        <span class="key"><i class="swatch" style="background:var(--teal)"></i> CC11 Speed</span>
+        <span class="key"><i class="swatch" style="background:#ffd166"></i> CC71 Tension</span>
+        <span class="key"><i class="swatch" style="background:#7be495"></i> CC74 Arc</span>
+        <span class="key"><i class="swatch" style="background:var(--purple)"></i> CC21 Furrow</span>
+        <span class="key"><i class="swatch" style="background:#5ad1ff"></i> CC20 Raise</span>
         <span class="key"><i class="swatch" style="background:#ff6fa5"></i> CC23 Mouth</span>
         <span class="spacer"></span>
         <span id="phrase-map" class="phrase-map"></span>
@@ -128,9 +161,9 @@
     <footer>
       <b>Avatar</b>: seamless Studio-Clay SkinnedMesh interpreter (52 Mixamo bones + procedural face rig, zero GLB download) ·
       <b>Mocap</b>: StudioGalt Sign-Language-Mocap-Archive (CC0: APPLE, HELLO, WHERE, YOU, rest-pose retargeted) ·
-      <b>Sign compiler</b>: @three-ws/sign-language (Apache-2.0, 73-word ASL lexicon + fingerspelling fallback).<br />
-      Channel A drives bones (CC11 time warp, forearm twist sharing, shoulder/spine coupling, cross-word SLERP fade, CC22 head yaw);
-      Channel B drives the Studio-Clay face rig (CC20 brow raise, CC21 brow furrow, CC23 mouth + idle blink/gaze).
+      <b>Sign compiler</b>: @three-ws/sign-language (Apache-2.0, 73-word ASL lexicon + fingerspelling + direct phoneme IK).<br />
+      Channel A drives bones (CC11 time warp, CC71 muscular tension stiffness, CC74 trajectory arc curvature, forearm twist sharing, shoulder/spine coupling, cross-word SLERP fade, CC22 head yaw);
+      Channel B drives the Studio-Clay face rig (CC20 brow raise, CC21 brow furrow, CC23 mouth + idle blink/gaze + minimalist core-stroke ribbon).
       See <a href="https://github.com/Franky100-pig/sign-midi/blob/main/docs/AVATAR_MODEL_SELECTION.md" style="color:var(--blue)">docs/AVATAR_MODEL_SELECTION.md</a> , explore 24 words &amp; 7 sentences in <a href="./examples.html" style="color:var(--blue)">Worked Examples</a>, and try the <a href="./symbols.html" style="color:var(--blue)">Standard Symbol Lab</a>.
       Reference demo only; not a certified ASL interpreter.
     </footer>
