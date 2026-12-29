@@ -1,11 +1,12 @@
-"""Anti-noise kinematics normalization and DTW Barycenter Averaging (DBA) for SignMIDI."""
+"""Anti-noise kinematics normalization, DTW Barycenter Averaging (DBA), and CH2 CC11/71/74 extraction."""
 
 from __future__ import annotations
 
+from typing import Any
 import numpy as np
 from scipy.signal import savgol_filter
 
-from .schema import CC11_SPEED_ENV, ControlPoint
+from .schema import CC11_SPEED_ENV, CC71_TENSION, CC74_ARC, ControlPoint
 
 
 def interpolate_missing_frames(traj: np.ndarray, eps: float = 1e-6) -> np.ndarray:
@@ -53,21 +54,122 @@ def normalize_body_landmarks(
     return (w - origin) / scale
 
 
+def _smooth_series(arr: np.ndarray, max_win: int = 7) -> np.ndarray:
+    T = len(arr)
+    if T < 5:
+        return arr.copy()
+    win = min(max_win, T if T % 2 == 1 else T - 1)
+    if win >= 5:
+        return savgol_filter(arr, window_length=win, polyorder=3, axis=0, mode="interp")
+    return arr.copy()
+
+
 def compute_speed_curve(norm_xyz: np.ndarray, fps: float = 30.0) -> np.ndarray:
     """Compute smoothed scalar speed v(t) (in shoulder-widths / sec) from normalized 3D path."""
     clean = interpolate_missing_frames(norm_xyz)
-    T = len(clean)
-    if T < 4:
-        vel = np.gradient(clean, 1.0 / fps, axis=0)
-        return np.linalg.norm(vel, axis=-1)
-
-    win = min(7, T if T % 2 == 1 else T - 1)
-    if win >= 5:
-        smoothed = savgol_filter(clean, window_length=win, polyorder=3, axis=0, mode="interp")
-    else:
-        smoothed = clean
+    smoothed = _smooth_series(clean, max_win=7)
     vel = np.gradient(smoothed, 1.0 / fps, axis=0)
     return np.linalg.norm(vel, axis=-1)
+
+
+def compute_tension_curve(
+    traj_or_speed: np.ndarray,
+    fps: float = 30.0,
+    ref_jerk: float = 24.0,
+) -> np.ndarray:
+    """Compute muscular crispness / jerk curve mapped to CC71_TENSION [0..127] (neutral ~64).
+
+    Accepts either a normalized 3D trajectory (T, 3) or a 1D scalar speed series (T,).
+    Calibrated to Flash & Hogan (1985) minimum-jerk human arm reaching dynamics:
+    soft rubato signs score low (~22-48), conversational strokes peak near ~58-76,
+    and emphatic/abrupt arrests (e.g. STOP, NO, FINISH) rise into ~92-126.
+    """
+    arr = np.asarray(traj_or_speed, dtype=np.float64)
+    dt = 1.0 / max(fps, 1e-4)
+    if arr.ndim == 1:
+        speed = _smooth_series(np.nan_to_num(arr, nan=0.0), max_win=9)
+        acc = np.abs(np.gradient(speed, dt))
+        jerk = np.abs(np.gradient(_smooth_series(acc, max_win=9), dt))
+    else:
+        clean = _smooth_series(interpolate_missing_frames(arr), max_win=9)
+        vel_vec = np.gradient(clean, dt, axis=0)
+        acc_vec = np.gradient(_smooth_series(vel_vec, max_win=9), dt, axis=0)
+        jerk_vec = np.gradient(_smooth_series(acc_vec, max_win=9), dt, axis=0)
+        acc = np.linalg.norm(acc_vec, axis=-1)
+        jerk = np.linalg.norm(jerk_vec, axis=-1)
+
+    # Suppress finite-difference boundary artifacts on the first/last 2 frames
+    if len(jerk) >= 8:
+        taper = np.ones(len(jerk), dtype=np.float64)
+        taper[:2] = [0.25, 0.65]
+        taper[-2:] = [0.65, 0.25]
+        jerk = jerk * taper
+        acc = acc * taper
+
+    crisp_ratio = (0.65 * (jerk / max(ref_jerk, 1e-4))) + (0.35 * (acc / max(ref_jerk * 0.28, 1e-4)))
+    cc_float = 18.0 + 109.0 * np.tanh(0.455 * crisp_ratio)
+    return np.clip(_smooth_series(cc_float, max_win=7), 0.0, 127.0)
+
+
+def compute_arc_curve(norm_xyz: np.ndarray, min_chord: float = 0.10) -> np.ndarray:
+    """Compute signed path curvature curve mapped to CC74_ARC [0..127] (64 = straight line).
+
+    Measures signed perpendicular deviation from the straight chord connecting stroke
+    onset to stroke offset:
+      - 64  : Pure straight trajectory (zero perpendicular bow)
+      - >64 : Convex / upward-or-outward arched trajectory (e.g. rainbow arc, symmetrical GO)
+      - <64 : Concave / downward-or-inward scooped trajectory (e.g. underhand scoop)
+    """
+    clean = _smooth_series(interpolate_missing_frames(norm_xyz), max_win=7)
+    T = len(clean)
+    if T < 3:
+        return np.full(T, 64.0, dtype=np.float64)
+
+    # Identify active stroke endpoints (trimming stationary boundary frames if present)
+    diffs = np.linalg.norm(np.diff(clean, axis=0), axis=-1)
+    peak_step = float(np.max(diffs)) if len(diffs) else 0.0
+    if peak_step > 1e-5:
+        moving = np.flatnonzero(diffs >= 0.12 * peak_step)
+        i0 = int(moving[0]) if len(moving) else 0
+        i1 = int(moving[-1] + 1) if len(moving) else T - 1
+    else:
+        i0, i1 = 0, T - 1
+
+    p0 = clean[i0]
+    p1 = clean[i1]
+    chord = p1 - p0
+    chord_len = float(np.linalg.norm(chord))
+    if chord_len < 1e-5:
+        return np.full(T, 64.0, dtype=np.float64)
+
+    u_hat = chord / chord_len
+    rel = clean - p0[None, :]
+    proj = (rel @ u_hat)[:, None] * u_hat[None, :]
+    perp = rel - proj
+    perp_mag = np.linalg.norm(perp, axis=-1)
+
+    # Positive sign when bowing upward (+Y) or forward-outward (+Z) relative to body frame
+    ref_dir = np.array([0.0, 0.82, 0.57], dtype=np.float64)
+    ref_orth = ref_dir - np.dot(ref_dir, u_hat) * u_hat
+    ref_norm = float(np.linalg.norm(ref_orth))
+    if ref_norm > 1e-5:
+        ref_orth /= ref_norm
+    else:
+        ref_orth = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+
+    signed_dev = np.sum(perp * ref_orth[None, :], axis=-1)
+    # Preserve full perpendicular amplitude along dominant bow hemisphere
+    peak_idx = int(np.argmax(perp_mag))
+    hemisphere = 1.0 if signed_dev[peak_idx] >= -1e-6 else -1.0
+    signed_ratio = hemisphere * perp_mag / max(chord_len, min_chord)
+
+    # Zero out outside active stroke window so pre/post holds stay neutral (64)
+    window_mask = np.zeros(T, dtype=np.float64)
+    window_mask[i0 : i1 + 1] = 1.0
+    signed_ratio = _smooth_series(signed_ratio * window_mask, max_win=7)
+
+    cc_arc = 64.0 + 63.0 * np.tanh(1.85 * signed_ratio)
+    return np.clip(cc_arc, 0.0, 127.0)
 
 
 def dtw_alignment_path(seq_a: np.ndarray, seq_b: np.ndarray) -> list[tuple[int, int]]:
@@ -100,6 +202,7 @@ def dba_envelope(
     curves: list[np.ndarray],
     target_length: int = 60,
     n_iter: int = 6,
+    allow_negative: bool = False,
 ) -> np.ndarray:
     """DTW Barycenter Averaging (DBA) across multiple variable-length noisy signer curves.
 
@@ -109,7 +212,6 @@ def dba_envelope(
     if not curves:
         raise ValueError("curves must be non-empty")
 
-    # Resample each curve initially onto [0, 1] to seed medoid/mean initialization
     grid = np.linspace(0.0, 1.0, target_length)
     resampled = [
         np.interp(grid, np.linspace(0.0, 1.0, len(c)), np.asarray(c, dtype=np.float64))

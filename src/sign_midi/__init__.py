@@ -19,8 +19,14 @@ from .schema import (
 )
 from .codec import decode_smid, encode_smid, decode_vlq, encode_vlq
 from .kinematics import (
+    compute_arc_curve,
+    compute_speed_curve,
+    compute_tension_curve,
     dba_envelope,
+    extract_arc_profile,
     extract_expressive_profile,
+    extract_full_kinematics_profile,
+    extract_tension_profile,
     interpolate_missing_frames,
     normalize_body_landmarks,
 )
@@ -45,8 +51,14 @@ __all__ = [
     "encode_smid",
     "decode_vlq",
     "encode_vlq",
+    "compute_arc_curve",
+    "compute_speed_curve",
+    "compute_tension_curve",
     "dba_envelope",
+    "extract_arc_profile",
     "extract_expressive_profile",
+    "extract_full_kinematics_profile",
+    "extract_tension_profile",
     "interpolate_missing_frames",
     "normalize_body_landmarks",
 ]
