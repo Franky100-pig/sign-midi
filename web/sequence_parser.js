@@ -164,16 +164,22 @@ export const SEQUENCE_PRESETS = [
     text: 'YOU -> GO -> WHERE?',
   },
   {
+    label: 'Please Repeat',
+    text: 'PLEASE -> AGAIN',
+  },
+  {
     label: 'Fingerspell Name',
     text: 'HELLO -> ME -> NAME -> #FRANKY [warm]',
   },
   {
     label: 'Phoneme Minimal Pair',
     text: '{1H imrp:flat @TRUNK >circle} -> {1H t:closed @TRUNK >circle} [cc21=106]',
+    expertOnly: true,
   },
   {
     label: 'Tension & Arc (CC71/74)',
     text: 'WELCOME [fluid scoop] -> GO [arc] -> STOP! [tense]',
+    expertOnly: true,
   },
 ];
 
@@ -341,8 +347,9 @@ function parsePhonemeBlock(body, rawBlock, stepIdx) {
       movement = MOVEMENT_MAP[movName];
       hasActionableField = true;
     } else if (low.startsWith('mask=')) {
-      const v = Number(low.slice(5));
-      if (!Number.isInteger(v) || v < 0 || v > 31) {
+      const [mPart, flPart] = low.slice(5).split(':');
+      const v = Number(mPart);
+      if (mPart === '' || !Number.isInteger(v) || v < 0 || v > 31) {
         throw new SequenceSyntaxError(
           `SyntaxError in step ${stepIdx} (${rawBlock}): "mask=" must be an integer 0..31 (got "${part}").`,
           part,
@@ -350,6 +357,32 @@ function parsePhonemeBlock(body, rawBlock, stepIdx) {
         );
       }
       mask = v;
+      if (flPart !== undefined) {
+        if (!flPart || !(flPart in FLEXION_MAP)) {
+          throw new SequenceSyntaxError(
+            `SyntaxError in step ${stepIdx} (${rawBlock}): Unknown flexion "${flPart}" in "${part}". Valid flexions: open, bent, flat, curved, closed, crossed, stacked.`,
+            part,
+            stepIdx
+          );
+        }
+        flexion = FLEXION_MAP[flPart];
+      }
+      hasActionableField = true;
+    } else if (low.startsWith('flex=')) {
+      const fVal = low.slice(5);
+      if (fVal in FLEXION_MAP) {
+        flexion = FLEXION_MAP[fVal];
+      } else {
+        const fv = Number(fVal);
+        if (fVal === '' || !Number.isInteger(fv) || fv < 0 || fv > 7) {
+          throw new SequenceSyntaxError(
+            `SyntaxError in step ${stepIdx} (${rawBlock}): "flex=" must be 0..7 or open|bent|flat|curved|closed|crossed|stacked (got "${part}").`,
+            part,
+            stepIdx
+          );
+        }
+        flexion = fv;
+      }
       hasActionableField = true;
     } else if (/^(cc\d+|vel)=/i.test(part)) {
       inlineMods.push(part);
@@ -430,7 +463,7 @@ function applyModifierToken(modStr, stepObj, rawBracket, stepIdx) {
       stepObj.velocity = 102;
       stepObj.peakCC11 = 124;
       stepObj.duration = Math.round(stepObj.duration * 0.82);
-    } else if (low === 'calm' || low === 'soft' || low === 'gentle') {
+    } else if (low === 'calm' || low === 'soft' || low === 'gentle' || low === 'slow') {
       stepObj.velocity = 58;
       stepObj.peakCC11 = 84;
       stepObj.ccOverrides.set(71, 32);
@@ -470,7 +503,7 @@ function applyModifierToken(modStr, stepObj, rawBracket, stepIdx) {
       }
     } else {
       throw new SequenceSyntaxError(
-        `SyntaxError in step ${stepIdx} (${rawBracket}): Unknown modifier "${p}". Supported modifiers: [warm], [yn?], [wh?], [shake], [nod], [mouth], [tense], [fluid], [arc], [scoop], [fast], [calm], or [cc71=110 cc74=100].`,
+        `SyntaxError in step ${stepIdx} (${rawBracket}): Unknown modifier "${p}". Supported modifiers: [warm], [yn?], [wh?], [shake], [nod], [mouth], [tense], [fluid], [arc], [scoop], [fast], [slow], [calm], or [cc71=110 cc74=100].`,
         p,
         stepIdx
       );
@@ -558,12 +591,11 @@ export function compileSequenceText(rawInput) {
 
     let hasQuestionSuffix = false;
     let hasExclaimSuffix = false;
-    if (w.endsWith('?') && w.length > 1 && !w.endsWith('??')) {
-      hasQuestionSuffix = true;
-      w = w.slice(0, -1);
-    } else if (w.endsWith('!') && w.length > 1 && !w.endsWith('!!')) {
-      hasExclaimSuffix = true;
-      w = w.slice(0, -1);
+    const punctMatch = w.match(/^(.+?)([?!]+)$/);
+    if (punctMatch) {
+      w = punctMatch[1];
+      hasQuestionSuffix = punctMatch[2].includes('?');
+      hasExclaimSuffix = punctMatch[2].includes('!');
     }
 
     if (w.startsWith('#')) {
@@ -766,6 +798,7 @@ export function compileSequenceText(rawInput) {
     subtitle: englishSummary,
     grammarTag: 'Live Compiled Sequence',
     choreography: steps.map((s, idx) => `${idx + 1}. ${s.gloss}: ${s.english}`).join(' · '),
+    eduTip: 'Click any word above the controls to jump straight to that sign, or choose 0.25× / 0.5× slow speed to practice each transition step by step!',
     insight: 'Compiled live from your shorthand string into discrete 9-byte SignNotes + CH2/CH3 envelopes with legato SLERP transitions.',
     steps,
   };
