@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SignMIDI — Standard Symbol Lab</title>
+  <title>SignMIDI — Hand &amp; Expression Explorer</title>
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.min.js" } }
   </script>
@@ -14,33 +14,43 @@
       --teal: #3fd0c9; --purple: #b088ff; --pink: #ff6fa5;
     }
     * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 13.5px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     a { color: var(--blue); text-decoration: none; }
     a:hover { text-decoration: underline; }
-    header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 12px 18px; border-bottom: 1px solid var(--border); background: var(--panel); }
+    header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 13px 20px; border-bottom: 1px solid var(--border); background: var(--panel); }
     h1 { font-size: 16px; margin: 0; font-weight: 600; }
     h1 span { color: var(--blue); }
-    .sub { color: var(--muted); font-size: 12px; }
+    .sub { color: var(--muted); font-size: 12.5px; }
     .spacer { flex: 1; }
-    nav { display: flex; gap: 6px; }
-    nav a { padding: 6px 11px; border-radius: 7px; border: 1px solid var(--border); background: var(--panel-2); font-size: 12px; }
-    nav a.active { border-color: var(--blue); color: var(--blue); }
+    nav { display: flex; gap: 6px; flex-wrap: wrap; }
+    nav a { padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel-2); font-size: 12.5px; color: var(--text); text-decoration: none; }
+    nav a:hover { border-color: var(--blue); }
+    nav a.active { border-color: var(--blue); color: var(--blue); font-weight: 600; }
 
-    .layout { display: grid; grid-template-columns: 300px minmax(420px, 1fr) 330px; gap: 14px; padding: 14px 18px 28px; max-width: 1620px; margin: 0 auto; align-items: start; }
-    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 11px; overflow: hidden; }
-    .card-head { padding: 10px 13px; border-bottom: 1px solid var(--border); font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 8px; }
-    .card-head .tag { margin-left: auto; font-size: 11px; color: var(--muted); font-weight: 400; }
+    .mode-switch-pill { display: inline-flex; align-items: center; background: #10151e; border: 1px solid var(--border); border-radius: 9px; padding: 3px; gap: 2px; }
+    .mode-switch-pill button { border: none; background: transparent; color: var(--muted); border-radius: 6px; padding: 6px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+    .mode-switch-pill button.active { background: var(--teal); color: #061318; }
+    .mode-switch-pill button.exp-active { background: var(--purple); color: #0c0718; }
+
+    .expert-banner { background: linear-gradient(90deg, rgba(63, 208, 201, .14), rgba(76, 154, 255, .14)); border-bottom: 1px solid rgba(63, 208, 201, .38); padding: 10px 20px; display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; font-size: 13.5px; color: #dff7f5; }
+    .expert-banner b { color: var(--teal); }
+    .expert-banner button { background: var(--teal); border-color: var(--teal); color: #061318; font-weight: 700; padding: 6px 14px; border-radius: 8px; }
+
+    .layout { display: grid; grid-template-columns: 310px minmax(420px, 1fr) 350px; gap: 15px; padding: 15px 20px 28px; max-width: 1640px; margin: 0 auto; align-items: start; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    .card-head { padding: 11px 14px; border-bottom: 1px solid var(--border); font-weight: 600; font-size: 13.5px; display: flex; align-items: center; gap: 8px; }
+    .card-head .tag { margin-left: auto; font-size: 11.5px; color: var(--muted); font-weight: 400; }
 
     .tabs { display: flex; flex-wrap: wrap; gap: 5px; padding: 10px; border-bottom: 1px solid var(--border); }
-    .tab { border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); border-radius: 6px; padding: 5px 9px; font-size: 11px; cursor: pointer; }
+    .tab { border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); border-radius: 7px; padding: 5px 10px; font-size: 11.5px; cursor: pointer; }
     .tab.active { color: #08111f; background: var(--blue); border-color: var(--blue); font-weight: 600; }
-    .sym-list { max-height: 620px; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 5px; }
-    .sym { text-align: left; width: 100%; border: 1px solid transparent; background: var(--panel-2); color: var(--text); border-radius: 8px; padding: 8px 10px; cursor: pointer; transition: border-color .15s, transform .1s; }
+    .sym-list { max-height: 620px; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+    .sym { text-align: left; width: 100%; border: 1px solid transparent; background: var(--panel-2); color: var(--text); border-radius: 9px; padding: 9px 11px; cursor: pointer; transition: border-color .15s, transform .1s; }
     .sym:hover { border-color: var(--muted); }
     .sym.active { border-color: var(--orange); background: #252634; }
-    .sym-title { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 12px; }
+    .sym-title { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 12.5px; }
     .sym-code { margin-left: auto; font: 11px ui-monospace, monospace; color: var(--orange); }
-    .sym-desc { color: var(--muted); font-size: 11px; margin-top: 3px; }
+    .sym-desc { color: var(--muted); font-size: 11.5px; margin-top: 3px; line-height: 1.45; }
     .hand-dots { display: inline-flex; gap: 3px; vertical-align: middle; }
     .hd { width: 7px; height: 7px; border-radius: 2px; background: #334054; }
     .hd.on { background: var(--teal); }
@@ -48,57 +58,78 @@
     .stage { height: 430px; position: relative; background: #121821; }
     .stage canvas { display: block; width: 100%; height: 100%; }
     .loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); pointer-events: none; }
-    .stage-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; padding: 9px 13px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+    .stage-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; padding: 10px 14px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--muted); }
     .stage-foot b { color: var(--text); }
     .speed-ctrl { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 3px 7px; border-radius: 8px; background: #10151e; border: 1px solid var(--border); }
-    .speed-lbl { font-size: 11px; color: var(--muted); font-weight: 600; margin-right: 1px; }
-    .speed-pill { padding: 3px 7px; border-radius: 5px; font: 600 11px ui-monospace, monospace; background: var(--panel-2); color: var(--muted); border: 1px solid transparent; cursor: pointer; }
+    .speed-lbl { font-size: 11.5px; color: var(--muted); font-weight: 600; margin-right: 1px; }
+    .speed-pill { padding: 4px 8px; border-radius: 5px; font: 600 11.5px ui-monospace, monospace; background: var(--panel-2); color: var(--muted); border: 1px solid transparent; cursor: pointer; }
     .speed-pill:hover { color: var(--text); border-color: var(--blue); }
     .speed-pill.active { background: rgba(63, 208, 201, .18); color: var(--teal); border-color: var(--teal); }
     #rate { width: 68px; accent-color: var(--teal); cursor: pointer; }
     .speed-val { font: 700 11.5px ui-monospace, monospace; color: var(--teal); min-width: 36px; text-align: right; }
-    .decode { padding: 12px 14px; }
-    .decode h2 { margin: 0 0 4px; font-size: 15px; }
-    .decode p { margin: 0 0 10px; color: var(--muted); font-size: 12px; }
-    .kv { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+
+    .decode { padding: 14px 16px; }
+    .decode h2 { margin: 0 0 5px; font-size: 16px; }
+    .decode p { margin: 0; color: #c7d5e8; font-size: 13.5px; line-height: 1.55; }
+    .kv { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; margin-bottom: 10px; }
     .chip { border: 1px solid var(--border); border-radius: 6px; padding: 3px 7px; background: var(--panel-2); font: 11px ui-monospace, monospace; color: var(--teal); }
     pre { margin: 0; background: #10151e; border: 1px solid var(--border); border-radius: 8px; padding: 10px; font: 11px/1.5 ui-monospace, monospace; color: #c9d8eb; overflow-x: auto; max-height: 190px; }
 
-    .ctrl-row { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid #202838; }
-    .ctrl-row label { width: 96px; color: var(--muted); font-size: 11px; flex-shrink: 0; }
+    .ctrl-row { display: flex; align-items: center; gap: 8px; padding: 7px 13px; border-bottom: 1px solid #202838; }
+    .ctrl-row label { width: 118px; color: var(--muted); font-size: 12px; flex-shrink: 0; font-weight: 500; }
     .ctrl-row select, .ctrl-row input[type=range] { flex: 1; min-width: 0; }
-    select { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 5px 7px; font-size: 12px; }
+    select { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font-size: 12.5px; }
     input[type=range] { accent-color: var(--blue); }
-    .fingers { display: flex; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid #202838; }
-    .fingers label { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; cursor: pointer; }
+    .fingers { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding: 10px 13px; border-bottom: 1px solid #202838; }
+    .fingers label { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; cursor: pointer; font-weight: 500; }
     .fingers input { accent-color: var(--teal); }
-    .val { width: 32px; text-align: right; font: 11px ui-monospace, monospace; color: var(--orange); }
-    .actions { display: flex; gap: 8px; flex-wrap: wrap; padding: 11px 12px; }
-    button { border: 1px solid var(--border); background: var(--panel-2); color: var(--text); border-radius: 7px; padding: 7px 11px; font-size: 12px; cursor: pointer; }
+    .val { width: 32px; text-align: right; font: 11.5px ui-monospace, monospace; color: var(--orange); }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 13px; }
+    button { border: 1px solid var(--border); background: var(--panel-2); color: var(--text); border-radius: 8px; padding: 7px 12px; font-size: 12.5px; cursor: pointer; }
     button:hover { border-color: var(--blue); }
     button.primary { background: var(--blue); border-color: var(--blue); color: #08111f; font-weight: 600; }
-    .hint { padding: 0 12px 12px; color: var(--muted); font-size: 11px; }
-    .error { color: #ff6b6b; font-size: 12px; padding: 0 12px; }
+    button.accent { border-color: var(--orange); color: var(--orange); font-weight: 600; }
+    .hint { padding: 0 13px 13px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .error { color: #ff6b6b; font-size: 12px; padding: 0 13px 10px; }
+
+    /* Education vs. Expert visibility rules */
+    body[data-ui="education"] .expert-only { display: none !important; }
+    body[data-ui="expert"] .edu-only { display: none !important; }
+    body[data-ui="education"] .stage { height: 470px; }
+    body[data-ui="education"] button { min-height: 36px; }
+
     @media (max-width: 1180px) { .layout { grid-template-columns: 1fr; } .sym-list { max-height: 260px; } }
   </style>
 </head>
-<body>
+<body data-ui="education">
+  <div class="expert-banner expert-only" role="region" aria-label="Education mode guidance">
+    <span><b>Not sure what all these technical codes and JSON fields mean?</b> Switch to <b>Education Mode</b> for an intuitive handshape &amp; expression explorer!</span>
+    <button type="button" id="banner-to-edu">Switch to Education Mode</button>
+  </div>
+
   <header>
-    <h1><span>SignMIDI</span> · Standard Symbol Lab</h1>
-    <div class="sub">Click any standard symbol to see exactly how the avatar moves</div>
+    <div>
+      <h1><span>SignMIDI</span> · <span id="hdr-title">Hand &amp; Expression Explorer</span></h1>
+      <div class="sub edu-only">Click any handshape, body position, or facial expression on the left — or mix your own on the right!</div>
+      <div class="sub expert-only">Click any standard symbol to see how the avatar moves and compose a raw SignScore packet</div>
+    </div>
     <div class="spacer"></div>
     <nav>
-      <a href="./index.html">Studio (A/B + Piano Roll)</a>
-      <a href="./examples.html">Worked Examples</a>
-      <a href="./symbols.html" class="active">Symbol Lab</a>
-      <a href="https://github.com/Franky100-pig/sign-midi/blob/main/docs/SYMBOL_DICTIONARY.md" target="_blank">Dictionary ↗</a>
+      <a href="./index.html" id="nav-studio">Studio</a>
+      <a href="./examples.html" id="nav-examples">Learn Examples</a>
+      <a href="./symbols.html" class="active" id="nav-symbols">Hand Explorer</a>
+      <a href="https://github.com/Franky100-pig/sign-midi/blob/main/docs/SYMBOL_DICTIONARY.md" target="_blank" class="expert-only">Dictionary ↗</a>
     </nav>
+    <div class="mode-switch-pill" role="group" aria-label="View mode">
+      <button type="button" id="ui-edu" class="active" title="Intuitive handshape &amp; expression explorer">Education</button>
+      <button type="button" id="ui-exp" title="Raw SignMIDI enumeration codes &amp; JSON composer">Expert</button>
+    </div>
   </header>
 
   <div class="layout">
     <!-- Column 1: symbol catalog -->
     <section class="card">
-      <div class="card-head">Standard symbols <span class="tag" id="cat-count">—</span></div>
+      <div class="card-head"><span id="cat-head-title">Building Blocks</span> <span class="tag" id="cat-count">—</span></div>
       <div class="tabs" id="tabs"></div>
       <div class="sym-list" id="sym-list"></div>
     </section>
@@ -106,13 +137,13 @@
     <!-- Column 2: avatar + decoded symbol -->
     <section style="display:flex;flex-direction:column;gap:14px;">
       <div class="card">
-        <div class="card-head">Avatar renderer <span class="tag">52 Mixamo bones · Studio-Clay face rig</span></div>
-        <div class="stage" id="stage"></div>
+        <div class="card-head"><span id="stage-card-title">3D Hand &amp; Face View</span> <span class="tag expert-only">52 Mixamo bones · Studio-Clay face rig</span></div>
+        <div class="stage" id="stage"><div class="loading" id="load">Loading avatar…</div></div>
         <div class="stage-foot">
-          <span>Mode: <b id="mode">phoneme</b></span>
-          <span>Gloss: <b id="gloss">—</b></span>
-          <span>Source: <b id="source">phoneme synthesizer</b></span>
-          <span>CC11: <b id="cc11-val">64</b></span>
+          <span class="expert-only">Mode: <b id="mode">phoneme</b></span>
+          <span>Sign: <b id="gloss">—</b></span>
+          <span class="expert-only">Source: <b id="source">phoneme synthesizer</b></span>
+          <span class="expert-only">CC11: <b id="cc11-val">64</b></span>
           <span class="spacer"></span>
           <div class="speed-ctrl" role="group" aria-label="Playback speed">
             <span class="speed-lbl">Speed:</span>
@@ -124,46 +155,47 @@
             <input id="rate" type="range" min="0.20" max="1.50" step="0.05" value="0.75" aria-label="Fine playback speed" title="Fine speed slider (0.20× – 1.50×, or press [ / ])" />
             <span class="speed-val" id="rate-val">0.75×</span>
           </div>
-          <button id="view">Hand close-up</button>
-          <button id="play" title="Play / Pause (Space)">Pause</button>
+          <button id="view" class="accent">Hand close-up</button>
+          <button id="play" class="primary" title="Play / Pause (Space)">Pause</button>
         </div>
       </div>
       <div class="card decode">
         <h2 id="sym-title">—</h2>
         <p id="sym-desc">—</p>
-        <div class="kv" id="sym-chips"></div>
-        <pre id="sym-json">{}</pre>
+        <div class="kv expert-only" id="sym-chips"></div>
+        <pre id="sym-json" class="expert-only">{}</pre>
       </div>
     </section>
 
-    <!-- Column 3: symbol composer -->
+    <!-- Column 3: Option A Custom Sign Builder (human-friendly labels in Education, technical in Expert) -->
     <section class="card">
-      <div class="card-head">Compose a SignNote <span class="tag">CH0 / CH1 + CH2 / CH3</span></div>
+      <div class="card-head"><span id="comp-head-title">Try Customizing Hands &amp; Face</span> <span class="tag expert-only">CH0 / CH1 + CH2 / CH3</span></div>
       <div class="fingers">
-        <label><input type="checkbox" data-finger="1" /> T</label>
-        <label><input type="checkbox" data-finger="2" checked /> I</label>
-        <label><input type="checkbox" data-finger="4" /> M</label>
-        <label><input type="checkbox" data-finger="8" /> R</label>
-        <label><input type="checkbox" data-finger="16" /> P</label>
-        <span class="sub" id="mask-val">mask = 2 (0b00010)</span>
+        <label title="Thumb"><input type="checkbox" data-finger="1" /> <span class="fg-lbl" data-short="T" data-friendly="Thumb">Thumb</span></label>
+        <label title="Index finger"><input type="checkbox" data-finger="2" checked /> <span class="fg-lbl" data-short="I" data-friendly="Index">Index</span></label>
+        <label title="Middle finger"><input type="checkbox" data-finger="4" /> <span class="fg-lbl" data-short="M" data-friendly="Mid">Mid</span></label>
+        <label title="Ring finger"><input type="checkbox" data-finger="8" /> <span class="fg-lbl" data-short="R" data-friendly="Ring">Ring</span></label>
+        <label title="Pinky finger"><input type="checkbox" data-finger="16" /> <span class="fg-lbl" data-short="P" data-friendly="Pinky">Pinky</span></label>
+        <span class="sub expert-only" id="mask-val">mask = 2 (0b00010)</span>
       </div>
-      <div class="ctrl-row"><label>Flexion</label><select id="c-flexion"></select></div>
-      <div class="ctrl-row"><label>Sign type</label><select id="c-signtype"></select></div>
-      <div class="ctrl-row"><label>Location</label><select id="c-location"></select></div>
-      <div class="ctrl-row"><label>Movement</label><select id="c-movement"></select></div>
-      <div class="ctrl-row"><label>CC11 speed</label><input id="c-cc11" type="range" min="0" max="127" value="64" /><span class="val" id="v-cc11">64</span></div>
-      <div class="ctrl-row"><label>CC71 tension</label><input id="c-cc71" type="range" min="0" max="127" value="64" /><span class="val" id="v-cc71">64</span></div>
-      <div class="ctrl-row"><label>CC74 arc</label><input id="c-cc74" type="range" min="0" max="127" value="64" /><span class="val" id="v-cc74">64</span></div>
-      <div class="ctrl-row"><label>CC20 raise</label><input id="c-cc20" type="range" min="0" max="127" value="64" /><span class="val" id="v-cc20">64</span></div>
-      <div class="ctrl-row"><label>CC21 furrow</label><input id="c-cc21" type="range" min="0" max="127" value="64" /><span class="val" id="v-cc21">64</span></div>
-      <div class="ctrl-row"><label>CC22 yaw</label><input id="c-cc22" type="range" min="0" max="127" value="64" /><span class="val" id="v-cc22">64</span></div>
-      <div class="ctrl-row"><label>CC23 mouth</label><input id="c-cc23" type="range" min="0" max="127" value="0" /><span class="val" id="v-cc23">0</span></div>
+      <div class="ctrl-row"><label id="lbl-c-flexion">Finger Curl</label><select id="c-flexion"></select></div>
+      <div class="ctrl-row"><label id="lbl-c-signtype">One or Two Hands</label><select id="c-signtype"></select></div>
+      <div class="ctrl-row"><label id="lbl-c-location">Body Position</label><select id="c-location"></select></div>
+      <div class="ctrl-row"><label id="lbl-c-movement">Hand Path</label><select id="c-movement"></select></div>
+      <div class="ctrl-row"><label id="lbl-c-cc11">Motion Tempo</label><input id="c-cc11" type="range" min="0" max="127" value="64" /><span class="val" id="v-cc11">64</span></div>
+      <div class="ctrl-row"><label id="lbl-c-cc71">Motion Crispness</label><input id="c-cc71" type="range" min="0" max="127" value="64" /><span class="val" id="v-cc71">64</span></div>
+      <div class="ctrl-row"><label id="lbl-c-cc74">Path Curve</label><input id="c-cc74" type="range" min="0" max="127" value="64" /><span class="val" id="v-cc74">64</span></div>
+      <div class="ctrl-row"><label id="lbl-c-cc20">Eyebrow Raise</label><input id="c-cc20" type="range" min="0" max="127" value="64" /><span class="val" id="v-cc20">64</span></div>
+      <div class="ctrl-row"><label id="lbl-c-cc21">Eyebrow Furrow</label><input id="c-cc21" type="range" min="0" max="127" value="64" /><span class="val" id="v-cc21">64</span></div>
+      <div class="ctrl-row"><label id="lbl-c-cc22">Head Turn</label><input id="c-cc22" type="range" min="0" max="127" value="64" /><span class="val" id="v-cc22">64</span></div>
+      <div class="ctrl-row"><label id="lbl-c-cc23">Mouth Opening</label><input id="c-cc23" type="range" min="0" max="127" value="0" /><span class="val" id="v-cc23">0</span></div>
       <div class="actions">
-        <button id="download" class="primary">Download .smid.json</button>
-        <button id="copy">Copy JSON</button>
-        <button id="reset">Reset</button>
+        <button id="download" class="primary expert-only">Download .smid.json</button>
+        <button id="copy" class="expert-only">Copy JSON</button>
+        <button id="reset">Reset to Default</button>
       </div>
-      <div class="hint">Composer writes a real <code>SignScore</code> (CH0 note + CH2/CH3 control points). Click a catalog symbol to load its preset, then tweak here.</div>
+      <div class="hint edu-only">Check or uncheck individual fingers and drag any slider above to experiment with how handshapes, body positions, and facial expressions work together!</div>
+      <div class="hint expert-only">Composer writes a real <code>SignScore</code> (CH0 note + CH2/CH3 control points). Click a catalog symbol to load its preset, then tweak here.</div>
       <div class="error" id="status"></div>
     </section>
   </div>

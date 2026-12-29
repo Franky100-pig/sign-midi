@@ -166,13 +166,62 @@ let avatar = null;
 let nowSec = 0;
 let glossClip = null;
 
-function populateSelect(id, items) {
-  $(id).innerHTML = items.map((s, i) => `<option value="${i}">${i} · ${s}</option>`).join('');
+const FLEXIONS_EDU = [
+  'Straight / Open', 'Bent Knuckles', 'Flat Together', 'Curved / Claw',
+  'Closed Fist', 'Crossed Fingers', 'Stacked Fingers', 'Other',
+];
+const SIGN_TYPES_EDU = [
+  'One Hand Only', 'Two Hands Alternating', 'Two Hands Together (Mirror)',
+  'Two Hands (Same Shape)', 'Active Hand on Base Hand',
+];
+const LOCATIONS_EDU = [
+  'Head / Face', 'Chest / Trunk', 'Opposite Arm', 'Base Hand', 'Front Signing Space', 'Other',
+];
+const MOVEMENTS_EDU = [
+  'Hold Still', 'Straight Line', 'Smooth Arc', 'Circle',
+  'Back & Forth', 'Zigzag', 'Wrist Twist Only', 'Other',
+];
+const CATEGORY_EDU_LABELS = {
+  'Handshape': 'Handshape',
+  'Location': 'Body Position',
+  'Movement': 'Movement',
+  'SignType': 'One / Two Hands',
+  'NMF / CC': 'Expression & Style',
+  'Word / Gloss': 'Common Signs',
+};
+
+let uiMode = 'education';
+
+function cleanEduText(txt) {
+  return String(txt || '')
+    .replace(/\s*\(\d+\/\d+\s+signs\)/gi, '')
+    .replace(/\s*\(\d+\s+signs[^)]*\)/gi, '')
+    .replace(/CC20/g, 'eyebrow raise')
+    .replace(/CC21/g, 'eyebrow furrow')
+    .replace(/CC22/g, 'head turn')
+    .replace(/CC23/g, 'mouth opening')
+    .replace(/CC71/g, 'crispness')
+    .replace(/CC74/g, 'path curve')
+    .replace(/CC11/g, 'tempo');
 }
-populateSelect('c-flexion', FLEXIONS);
-populateSelect('c-signtype', SIGN_TYPES);
-populateSelect('c-location', LOCATIONS);
-populateSelect('c-movement', MOVEMENTS);
+
+function populateSelect(id, expItems, eduItems) {
+  const prev = $(id).value;
+  const isEdu = uiMode === 'education';
+  const items = isEdu ? eduItems : expItems;
+  $(id).innerHTML = items
+    .map((s, i) => `<option value="${i}">${isEdu ? s : `${i} · ${s}`}</option>`)
+    .join('');
+  if (prev !== '') $(id).value = prev;
+}
+
+function populateAllSelects() {
+  populateSelect('c-flexion', FLEXIONS, FLEXIONS_EDU);
+  populateSelect('c-signtype', SIGN_TYPES, SIGN_TYPES_EDU);
+  populateSelect('c-location', LOCATIONS, LOCATIONS_EDU);
+  populateSelect('c-movement', MOVEMENTS, MOVEMENTS_EDU);
+  syncControlsFromState();
+}
 
 function syncControlsFromState() {
   document.querySelectorAll('[data-finger]').forEach((el) => {
@@ -188,6 +237,7 @@ function syncControlsFromState() {
     if ($(`v-cc${cc}`)) $(`v-cc${cc}`).textContent = String(state.cc[cc]);
   }
 }
+populateAllSelects();
 
 function currentScore() {
   const controls = [];
@@ -212,6 +262,19 @@ function currentScore() {
   };
 }
 
+function prettyItemName(item) {
+  if (uiMode !== 'education') return item.name;
+  return item.name
+    .replace(/^CC20\s+/i, 'Eyebrow Raise · ')
+    .replace(/^CC21\s+/i, 'Eyebrow Furrow · ')
+    .replace(/^CC22\s+/i, 'Head Turn · ')
+    .replace(/^CC23\s+/i, 'Mouth · ')
+    .replace(/^CC11\s+/i, 'Tempo · ')
+    .replace(/^CC71\s+/i, 'Crispness · ')
+    .replace(/^CC74\s+/i, 'Path Curve · ')
+    .replace(/\s*\(\d+\)$/, '');
+}
+
 function showSymbol(item, category) {
   activeSymbol = item;
   state.mode = item.gloss ? 'gloss' : 'phoneme';
@@ -229,10 +292,12 @@ function showSymbol(item, category) {
     state.cc = { 11: 64, 71: 64, 74: 64, 20: 64, 21: 64, 22: 64, 23: 0, ...(item.cc ?? {}) };
   }
   syncControlsFromState();
-  $('sym-title').textContent = `${category} · ${item.name}`;
-  $('sym-desc').textContent = item.desc;
+  const isEdu = uiMode === 'education';
+  const catLabel = isEdu ? (CATEGORY_EDU_LABELS[category] ?? category) : category;
+  $('sym-title').textContent = `${catLabel} · ${prettyItemName(item)}`;
+  $('sym-desc').textContent = isEdu ? cleanEduText(item.desc) : item.desc;
   $('mode').textContent = state.mode;
-  $('gloss').textContent = state.gloss ?? '—';
+  $('gloss').textContent = state.gloss ?? (isEdu ? prettyItemName(item) : '—');
   $('source').textContent = state.source;
   $('sym-chips').innerHTML = [
     `<span class="chip">${item.code}</span>`,
@@ -259,10 +324,11 @@ function showSymbol(item, category) {
 const tabsEl = $('tabs');
 const listEl = $('sym-list');
 let currentCategory = 'Handshape';
-for (const [category, items] of Object.entries(CATALOG)) {
+for (const [category] of Object.entries(CATALOG)) {
   const tab = document.createElement('button');
   tab.className = 'tab' + (category === currentCategory ? ' active' : '');
-  tab.textContent = category;
+  tab.dataset.cat = category;
+  tab.textContent = CATEGORY_EDU_LABELS[category] ?? category;
   tab.onclick = () => {
     currentCategory = category;
     tabsEl.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t === tab));
@@ -274,15 +340,18 @@ function handDots(mask) {
   return `<span class="hand-dots">${[1, 2, 4, 8, 16].map((b) => `<i class="hd ${mask & b ? 'on' : ''}"></i>`).join('')}</span>`;
 }
 function renderList() {
+  const isEdu = uiMode === 'education';
   const items = CATALOG[currentCategory];
-  $('cat-count').textContent = `${items.length} symbols`;
+  $('cat-count').textContent = `${items.length} ${isEdu ? 'items' : 'symbols'}`;
   listEl.innerHTML = '';
   items.forEach((item) => {
     const btn = document.createElement('button');
-    btn.className = 'sym';
+    btn.className = 'sym' + (item === activeSymbol ? ' active' : '');
+    if (item === activeSymbol) activeSymbol._el = btn;
     const mask = item.selected_fingers ?? item.mask;
     const dots = mask !== undefined ? handDots(mask) : '';
-    btn.innerHTML = `<div class="sym-title">${dots}<span>${item.name}</span><span class="sym-code">${item.code}</span></div><div class="sym-desc">${item.desc}</div>`;
+    const desc = isEdu ? cleanEduText(item.desc) : item.desc;
+    btn.innerHTML = `<div class="sym-title">${dots}<span>${prettyItemName(item)}</span><span class="sym-code expert-only">${item.code}</span></div><div class="sym-desc">${desc}</div>`;
     btn.onclick = () => { item._el = btn; showSymbol(item, currentCategory); };
     listEl.appendChild(btn);
   });
@@ -290,6 +359,7 @@ function renderList() {
 renderList();
 
 function composerChanged() {
+  const isEdu = uiMode === 'education';
   state.mode = 'phoneme';
   state.gloss = null;
   state.source = 'phoneme synthesizer';
@@ -302,10 +372,12 @@ function composerChanged() {
   for (const cc of [11, 71, 74, 20, 21, 22, 23]) state.cc[cc] = Number($(`c-cc${cc}`).value);
   syncControlsFromState();
   $('mode').textContent = state.mode;
-  $('gloss').textContent = '—';
+  $('gloss').textContent = isEdu ? 'Custom Sign' : '—';
   $('source').textContent = state.source;
-  $('sym-title').textContent = 'Custom SignNote · CH0 + CH2/CH3';
-  $('sym-desc').textContent = 'Live phoneme synthesis: selected fingers + flexion drive the 15 finger joints; major location + movement + CC74 arc drive 2-bone analytical arm IK; CC11/CC71 drive groove & muscular crispness; CC20–23 drive 3D brow/gaze grammar.';
+  $('sym-title').textContent = isEdu ? 'Custom Hand & Face Pose' : 'Custom SignNote · CH0 + CH2/CH3';
+  $('sym-desc').textContent = isEdu
+    ? 'Live custom pose: toggle individual fingers, choose where the hand sits and how it moves, or adjust facial expressions and motion feel!'
+    : 'Live phoneme synthesis: selected fingers + flexion drive the 15 finger joints; major location + movement + CC74 arc drive 2-bone analytical arm IK; CC11/CC71 drive groove & muscular crispness; CC20–23 drive 3D brow/gaze grammar.';
   $('sym-chips').innerHTML = [
     `<span class="chip">mask=${state.selected_fingers}</span>`,
     `<span class="chip">flex=${state.flexion}</span>`,
@@ -316,6 +388,63 @@ function composerChanged() {
   ].join('');
   $('sym-json').textContent = JSON.stringify(currentScore(), null, 2);
 }
+
+function applyUiMode(nextMode, persist = true) {
+  uiMode = nextMode === 'expert' ? 'expert' : 'education';
+  const isEdu = uiMode === 'education';
+  document.body.dataset.ui = uiMode;
+  $('ui-edu')?.classList.toggle('active', isEdu);
+  $('ui-exp')?.classList.toggle('exp-active', !isEdu);
+
+  if ($('hdr-title')) $('hdr-title').textContent = isEdu ? 'Hand & Expression Explorer' : 'Standard Symbol Lab';
+  if ($('nav-studio')) $('nav-studio').textContent = isEdu ? 'Studio' : 'Studio (A/B + Piano Roll)';
+  if ($('nav-examples')) $('nav-examples').textContent = isEdu ? 'Learn Examples' : 'Worked Examples';
+  if ($('nav-symbols')) $('nav-symbols').textContent = isEdu ? 'Hand Explorer' : 'Symbol Lab';
+  if ($('cat-head-title')) $('cat-head-title').textContent = isEdu ? 'Building Blocks' : 'Standard symbols';
+  if ($('stage-card-title')) $('stage-card-title').textContent = isEdu ? '3D Hand & Face View' : 'Avatar renderer';
+  if ($('comp-head-title')) $('comp-head-title').textContent = isEdu ? 'Try Customizing Hands & Face' : 'Compose a SignNote';
+
+  document.querySelectorAll('.fg-lbl').forEach((sp) => {
+    sp.textContent = isEdu ? sp.dataset.friendly : sp.dataset.short;
+  });
+
+  const labelPairs = [
+    ['lbl-c-flexion', 'Finger Curl', 'Flexion'],
+    ['lbl-c-signtype', 'One or Two Hands', 'Sign type'],
+    ['lbl-c-location', 'Body Position', 'Location'],
+    ['lbl-c-movement', 'Hand Path', 'Movement'],
+    ['lbl-c-cc11', 'Motion Tempo', 'CC11 speed'],
+    ['lbl-c-cc71', 'Motion Crispness', 'CC71 tension'],
+    ['lbl-c-cc74', 'Path Curve', 'CC74 arc'],
+    ['lbl-c-cc20', 'Eyebrow Raise', 'CC20 raise'],
+    ['lbl-c-cc21', 'Eyebrow Furrow', 'CC21 furrow'],
+    ['lbl-c-cc22', 'Head Turn', 'CC22 yaw'],
+    ['lbl-c-cc23', 'Mouth Opening', 'CC23 mouth'],
+  ];
+  for (const [id, eduText, expText] of labelPairs) {
+    if ($(id)) $(id).textContent = isEdu ? eduText : expText;
+  }
+  if ($('reset')) $('reset').textContent = isEdu ? 'Reset to Default' : 'Reset';
+
+  tabsEl.querySelectorAll('.tab').forEach((t) => {
+    const cat = t.dataset.cat;
+    t.textContent = isEdu ? (CATEGORY_EDU_LABELS[cat] ?? cat) : cat;
+  });
+
+  populateAllSelects();
+  renderList();
+  if (activeSymbol) showSymbol(activeSymbol, currentCategory);
+
+  if (persist) {
+    try { sessionStorage.setItem('signmidi_ui_mode', uiMode); } catch {}
+  }
+  requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+}
+
+if ($('ui-edu')) $('ui-edu').onclick = () => applyUiMode('education', true);
+if ($('ui-exp')) $('ui-exp').onclick = () => applyUiMode('expert', true);
+if ($('banner-to-edu')) $('banner-to-edu').onclick = () => applyUiMode('education', true);
+
 document.querySelectorAll('[data-finger]').forEach((el) => (el.onchange = composerChanged));
 for (const id of ['c-flexion', 'c-signtype', 'c-location', 'c-movement', 'c-cc11', 'c-cc71', 'c-cc74', 'c-cc20', 'c-cc21', 'c-cc22', 'c-cc23']) {
   $(id).onchange = composerChanged;
@@ -473,8 +602,18 @@ export function applyPhonemePose(bone, time = nowSec) {
 // Boot & frame loop
 // ---------------------------------------------------------------------------
 async function boot() {
-  avatar = await createAvatar($('stage'), 0x4c9aff, 'load');
   const params = new URLSearchParams(location.search);
+  if (params.has('ui')) {
+    applyUiMode(params.get('ui'), true);
+  } else {
+    try {
+      const savedUi = sessionStorage.getItem('signmidi_ui_mode');
+      applyUiMode(savedUi === 'expert' ? 'expert' : 'education', false);
+    } catch {
+      applyUiMode('education', false);
+    }
+  }
+  avatar = await createAvatar($('stage'), 0x4c9aff, 'load');
   if (params.has('speed')) {
     setPlaybackRate(parseFloat(params.get('speed')), true);
   } else {
@@ -485,26 +624,33 @@ async function boot() {
       setPlaybackRate(0.75, false);
     }
   }
+  function clampInt(v, min, max, fallback) {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : fallback;
+  }
   if (params.get('from') === 'examples') {
     state.mode = 'phoneme';
     state.gloss = null;
     state.asl_lex_code = params.get('label') || 'CUSTOM';
     state.source = 'phoneme synthesizer';
-    if (params.has('mask')) state.selected_fingers = Math.max(0, Math.min(31, Number(params.get('mask'))));
-    if (params.has('flex')) state.flexion = Math.max(0, Math.min(7, Number(params.get('flex'))));
-    if (params.has('type')) state.sign_type = Math.max(0, Math.min(4, Number(params.get('type'))));
-    if (params.has('loc')) state.major_location = Math.max(0, Math.min(5, Number(params.get('loc'))));
-    if (params.has('move')) state.movement_type = Math.max(0, Math.min(7, Number(params.get('move'))));
+    if (params.has('mask')) state.selected_fingers = clampInt(params.get('mask'), 0, 31, state.selected_fingers);
+    if (params.has('flex')) state.flexion = clampInt(params.get('flex'), 0, 7, state.flexion);
+    if (params.has('type')) state.sign_type = clampInt(params.get('type'), 0, 4, state.sign_type);
+    if (params.has('loc')) state.major_location = clampInt(params.get('loc'), 0, 5, state.major_location);
+    if (params.has('move')) state.movement_type = clampInt(params.get('move'), 0, 7, state.movement_type);
     for (const cc of [11, 71, 74, 20, 21, 22, 23]) {
-      if (params.has(`cc${cc}`)) state.cc[cc] = Math.max(0, Math.min(127, Number(params.get(`cc${cc}`))));
+      if (params.has(`cc${cc}`)) state.cc[cc] = clampInt(params.get(`cc${cc}`), 0, 127, state.cc[cc]);
     }
     syncControlsFromState();
     const lbl = params.get('label') || 'WORKED';
+    const isEdu = uiMode === 'education';
     $('mode').textContent = state.mode;
     $('gloss').textContent = lbl;
     $('source').textContent = 'worked example → phoneme tweak';
-    $('sym-title').textContent = `Tweak Worked Example · ${lbl}`;
-    $('sym-desc').textContent = `Loaded phonological parameters from "${lbl}". Try flipping Flexion (e.g. Flat ↔ Closed for PLEASE ↔ SORRY), CC71 Tension, or CC74 Arc to see how 1 byte alters performance!`;
+    $('sym-title').textContent = isEdu ? `Explore Sign Details · ${lbl}` : `Tweak Worked Example · ${lbl}`;
+    $('sym-desc').textContent = isEdu
+      ? `Inspecting the handshape and motion of "${lbl}". Try changing Finger Curl on the right (for example, Flat Together ↔ Closed Fist turns PLEASE into SORRY) or slow down the speed!`
+      : `Loaded phonological parameters from "${lbl}". Try flipping Flexion (e.g. Flat ↔ Closed for PLEASE ↔ SORRY), CC71 Tension, or CC74 Arc to see how 1 byte alters performance!`;
     $('sym-chips').innerHTML = [
       `<span class="chip">mask=${state.selected_fingers}</span>`,
       `<span class="chip">flex=${state.flexion}</span>`,
@@ -519,7 +665,7 @@ async function boot() {
     const cat = CATALOG[params.get('cat')] ? params.get('cat') : 'Handshape';
     const idx = Number(params.get('sym'));
     const target = CATALOG[cat][Number.isInteger(idx) && CATALOG[cat][idx] ? idx : 0];
-    const tab = [...tabsEl.querySelectorAll('.tab')].find((t) => t.textContent === cat);
+    const tab = [...tabsEl.querySelectorAll('.tab')].find((t) => t.dataset.cat === cat);
     if (tab) tab.click();
     target._el = listEl.children[CATALOG[cat].indexOf(target)];
     showSymbol(target, cat);
