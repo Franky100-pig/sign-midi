@@ -127,28 +127,33 @@ export async function parseSMID(buffer) {
   const flags = u8[5];
   const ppqn = (u8[6] << 8) | u8[7];
   const nLex = (u8[8] << 8) | u8[9];
+  if (version !== 1) throw new Error(`Unsupported .smid version ${version}`);
+  if (ppqn <= 0 || ppqn > 32767) throw new Error(`Invalid .smid ppqn (${ppqn})`);
   let payload = u8.slice(10);
   if (flags & 0x01) payload = await inflateZlib(payload);
-  if (version !== 1) throw new Error(`Unsupported .smid version ${version}`);
 
   const p = { i: 0 };
   const text = (n) => {
+    if (n < 0 || p.i + n > payload.length) throw new Error('Truncated .smid string entry');
     const s = new TextDecoder().decode(payload.slice(p.i, p.i + n));
     p.i += n;
     return s;
   };
   const lexicon = [];
   for (let k = 0; k < nLex; k++) {
+    if (p.i + 2 > payload.length) throw new Error('Truncated .smid lexicon table');
     const lexId = (payload[p.i] << 8) | payload[p.i + 1];
     p.i += 2;
     lexicon.push({ lex_id: lexId, asl_lex_code: text(readVLQ(payload, p)), gloss: text(readVLQ(payload, p)) });
   }
   const notes = [];
   const nNotes = readVLQ(payload, p);
+  if (nNotes > 4096) throw new Error(`Excessive .smid note count (${nNotes})`);
   let tickOn = 0;
   for (let k = 0; k < nNotes; k++) {
     tickOn += readVLQ(payload, p);
-    const duration = readVLQ(payload, p);
+    const duration = Math.max(1, readVLQ(payload, p));
+    if (p.i + 9 > payload.length) throw new Error('Truncated .smid SignNote record');
     const chanType = payload[p.i++];
     const lexId = (payload[p.i] << 8) | payload[p.i + 1];
     p.i += 2;
@@ -156,19 +161,21 @@ export async function parseSMID(buffer) {
     const location = payload[p.i++];
     notes.push({
       tick_on: tickOn, duration,
-      channel: (chanType >> 7) & 1, lex_id: lexId, sign_type: chanType & 0x7f,
+      channel: (chanType >> 7) & 1, lex_id: lexId, sign_type: Math.min(4, chanType & 0x7f),
       selected_fingers: (fingersFlex >> 3) & 0x1f, flexion: fingersFlex & 0x07,
-      major_location: (location >> 5) & 0x07, minor_location: location & 0x1f,
-      movement_type: payload[p.i++], velocity: payload[p.i++],
-      attack_pct: payload[p.i++], hold_pct: payload[p.i++],
+      major_location: Math.min(5, (location >> 5) & 0x07), minor_location: location & 0x1f,
+      movement_type: Math.min(7, payload[p.i++]), velocity: Math.min(127, payload[p.i++]),
+      attack_pct: Math.min(100, payload[p.i++]), hold_pct: Math.min(100, payload[p.i++]),
     });
   }
   const controls = [];
   const nCC = readVLQ(payload, p);
+  if (nCC > 65535) throw new Error(`Excessive .smid CC count (${nCC})`);
   let ccTick = 0;
   for (let k = 0; k < nCC; k++) {
     ccTick += readVLQ(payload, p);
-    controls.push({ tick: ccTick, cc_number: payload[p.i++], value: payload[p.i++] });
+    if (p.i + 2 > payload.length) throw new Error('Truncated .smid ControlPoint record');
+    controls.push({ tick: ccTick, cc_number: payload[p.i++] & 0x7f, value: Math.min(127, payload[p.i++]) });
   }
   return { format_version: version, language: 'ASL', ppqn, lexicon, notes, controls };
 }
