@@ -9,7 +9,8 @@ let currentTick = 0;
 let playing = true;
 let playbackRate = 0.75;
 let userLockedSpeed = false;
-let originalCC21 = null;
+let baseControls = [];
+let hasIntrinsicQuestion = false;
 let questionMode = true;
 let lastFrame = performance.now();
 let warpTables = new Map();
@@ -19,14 +20,45 @@ let phraseSegments = [];
 let phraseInfo = new Map();
 let bakeGeneration = 0;
 
+function normalizeAndValidateScore(raw) {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.notes) || raw.notes.length === 0) {
+    throw new Error('Invalid SignScore: must contain at least one SignNote in "notes".');
+  }
+  const ppqn = Math.max(24, Math.min(9600, Math.round(Number(raw.ppqn)) || 480));
+  const lexicon = Array.isArray(raw.lexicon) ? raw.lexicon : [];
+  const notes = raw.notes.map((n) => ({
+    ...n,
+    tick_on: Math.max(0, Math.round(Number(n.tick_on) || 0)),
+    duration: Math.max(1, Math.round(Number(n.duration) || 240)),
+    channel: (Number(n.channel) || 0) & 1,
+    lex_id: Math.max(0, Math.round(Number(n.lex_id) || 0)),
+    sign_type: Math.max(0, Math.min(4, Math.round(Number(n.sign_type) || 0))),
+    selected_fingers: Math.max(0, Math.min(31, Math.round(Number(n.selected_fingers) ?? 2))),
+    flexion: Math.max(0, Math.min(7, Math.round(Number(n.flexion) || 0))),
+    major_location: Math.max(0, Math.min(5, Math.round(Number(n.major_location) ?? 4))),
+    minor_location: Math.max(0, Math.min(31, Math.round(Number(n.minor_location) || 0))),
+    movement_type: Math.max(0, Math.min(7, Math.round(Number(n.movement_type) ?? 1))),
+    velocity: Math.max(1, Math.min(127, Math.round(Number(n.velocity) ?? 64))),
+    attack_pct: Math.max(0, Math.min(100, Math.round(Number(n.attack_pct) ?? 30))),
+    hold_pct: Math.max(0, Math.min(100, Math.round(Number(n.hold_pct) ?? 24))),
+  }));
+  const controls = (Array.isArray(raw.controls) ? raw.controls : []).map((c) => ({
+    tick: Math.max(0, Math.round(Number(c.tick) || 0)),
+    cc_number: Math.max(0, Math.min(127, Math.round(Number(c.cc_number) || 0))),
+    value: Math.max(0, Math.min(127, Math.round(Number(c.value) ?? 64))),
+  }));
+  return { ...raw, format_version: 1, language: raw.language || 'ASL', ppqn, lexicon, notes, controls };
+}
+
 function setScore(next, byteSize = null) {
-  score = next;
+  score = normalizeAndValidateScore(next);
   const maxNote = Math.max(480, ...score.notes.map((n) => n.tick_on + n.duration));
   const maxCC = Math.max(0, ...score.controls.map((c) => c.tick));
   totalTicks = Math.max(maxNote, maxCC) + 200;
   currentTick = 0;
-  originalCC21 = score.controls.filter((c) => c.cc_number === 21).map((c) => c.value);
-  questionMode = originalCC21.some((v) => v > 85);
+  baseControls = score.controls.map((c) => ({ ...c }));
+  hasIntrinsicQuestion = baseControls.some((c) => (c.cc_number === 20 || c.cc_number === 21) && c.value >= 88);
+  questionMode = hasIntrinsicQuestion;
   $('score-info').textContent = `${score.notes.length} notes · ${score.controls.length} CC events · ${score.ppqn} ppqn`;
   const computedSize = byteSize ?? encodeSMID(score).byteLength;
   $('smid-size').textContent = `${computedSize} B`;
@@ -135,22 +167,52 @@ function symbolParams(seg) {
 }
 function renderPhraseMap() {
   const el = $('phrase-map');
-  if (!el) return;
-  el.innerHTML = phraseSegments.map((s, i) => {
-    const mark = i === phraseSegments.length - 1 && sampleCC(21, (s.startTick + s.endTick) / 2) > 85 ? '?' : '';
-    return `${i ? '<span>→</span>' : ''}<span class="tok" data-seg="${i}">${s.gloss}${mark}</span>`;
-  }).join('');
+  if (el) {
+    el.innerHTML = phraseSegments.map((s, i) => {
+      const mark = i === phraseSegments.length - 1 && sampleCC(21, (s.startTick + s.endTick) / 2) > 85 ? '?' : '';
+      return `${i ? '<span>→</span>' : ''}<span class="tok" data-seg="${i}">${s.gloss}${mark}</span>`;
+    }).join('');
+  }
+  const eduEl = $('edu-word-items');
+  if (eduEl) {
+    eduEl.innerHTML = '';
+    phraseSegments.forEach((s, i) => {
+      if (i > 0) {
+        const arr = document.createElement('span');
+        arr.className = 'edu-word-arrow';
+        arr.textContent = '→';
+        eduEl.appendChild(arr);
+      }
+      const mark = i === phraseSegments.length - 1 && sampleCC(21, (s.startTick + s.endTick) / 2) > 85 ? '?' : '';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'edu-word-btn';
+      btn.dataset.seg = String(i);
+      const cleanLabel = s.gloss === 'IX-2' ? 'YOU' : s.gloss;
+      btn.textContent = `${cleanLabel}${mark}`;
+      btn.onclick = () => {
+        currentTick = s.startTick + 1;
+        renderRoll();
+      };
+      eduEl.appendChild(btn);
+    });
+  }
 }
 function updateSymbolBadges(display) {
+  const isEdu = document.body.dataset.ui === 'education';
   for (const id of ['badge-a', 'badge-b']) {
     const el = $(id);
     if (!el) continue;
-    el.firstElementChild.textContent = display?.gloss ?? '—';
+    const rawGloss = display?.gloss ?? '—';
+    el.firstElementChild.textContent = isEdu && rawGloss === 'IX-2' ? 'YOU' : rawGloss;
     el.lastElementChild.textContent = symbolParams(display);
   }
   const activeIdx = display ? phraseSegments.indexOf(display) : -1;
   $('phrase-map')?.querySelectorAll('.tok').forEach((tok) => {
     tok.classList.toggle('now', Number(tok.dataset.seg) === activeIdx);
+  });
+  $('edu-word-items')?.querySelectorAll('.edu-word-btn').forEach((btn) => {
+    btn.classList.toggle('active', Number(btn.dataset.seg) === activeIdx);
   });
 }
 
@@ -158,10 +220,12 @@ function updateSymbolBadges(display) {
 // DAW piano roll
 // ---------------------------------------------------------------------------
 function renderRoll() {
+  if (document.body.dataset.ui === 'education') return;
   const canvas = $('roll');
+  if (!canvas) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const w = canvas.clientWidth || 900;
-  const h = canvas.clientHeight || 210;
+  const w = Math.max(240, canvas.clientWidth || 900);
+  const h = Math.max(160, canvas.clientHeight || 250);
   canvas.width = w * dpr;
   canvas.height = h * dpr;
   const ctx = canvas.getContext('2d');
@@ -198,7 +262,7 @@ function renderRoll() {
 
   const lex = new Map(score.lexicon.map((e) => [e.lex_id, e]));
   for (const n of score.notes) {
-    const x = xOf(n.tick_on), nw = Math.max(3, xOf(n.duration));
+    const x = xOf(n.tick_on), nw = Math.max(4, xOf(n.duration));
     const active = n.channel === 0 && n.tick_on <= currentTick && currentTick < n.tick_on + n.duration;
     ctx.fillStyle = n.channel === 0 ? (active ? '#3d84e6' : '#2f6ec4') : '#3f8f8a';
     ctx.beginPath(); ctx.roundRect(x, 30, nw - 2, 44, 5); ctx.fill();
@@ -263,11 +327,11 @@ function setPlaybackRate(next, persist = true) {
 }
 
 function stepBySeconds(deltaSec) {
-  if (!score) return;
+  if (!score || totalTicks <= 0) return;
   playing = false;
   $('play').textContent = 'Play';
   const deltaTicks = deltaSec * score.ppqn;
-  currentTick = (currentTick + deltaTicks + totalTicks) % totalTicks;
+  currentTick = ((currentTick + deltaTicks) % totalTicks + totalTicks) % totalTicks;
   renderRoll();
 }
 
@@ -305,11 +369,32 @@ window.addEventListener('keydown', (e) => {
 });
 $('scrub').oninput = (e) => { currentTick = (parseFloat(e.target.value) / 1000) * totalTicks; renderRoll(); };
 $('toggle-grammar').onclick = () => {
-  if (!score || !originalCC21.length) return;
+  if (!score) return;
   questionMode = !questionMode;
-  const cc21 = score.controls.filter((c) => c.cc_number === 21);
-  cc21.forEach((c, i) => { c.value = questionMode ? originalCC21[i] : 64; });
-  buildWarpTables();
+  if (hasIntrinsicQuestion) {
+    score.controls = baseControls.map((c) => (
+      !questionMode && (c.cc_number === 20 || c.cc_number === 21)
+        ? { ...c, value: 64 }
+        : { ...c }
+    ));
+  } else {
+    const rest = baseControls.filter((c) => c.cc_number !== 20).map((c) => ({ ...c }));
+    if (questionMode) {
+      const last = score.notes[score.notes.length - 1];
+      const t0 = Math.max(0, last.tick_on - 20);
+      const tEnd = last.tick_on + last.duration;
+      rest.push(
+        { tick: 0, cc_number: 20, value: 68 },
+        { tick: t0, cc_number: 20, value: 78 },
+        { tick: last.tick_on + Math.round(last.duration * 0.4), cc_number: 20, value: 112 },
+        { tick: tEnd, cc_number: 20, value: 102 }
+      );
+    } else {
+      rest.push(...baseControls.filter((c) => c.cc_number === 20).map((c) => ({ ...c })));
+    }
+    score.controls = rest;
+  }
+  renderPhraseMap();
   renderRoll();
 };
 
@@ -340,6 +425,52 @@ $('file').onchange = async (e) => {
   }
 };
 
+let uiMode = 'education';
+let compareRoboticInEdu = false;
+
+function applyUiMode(mode, persist = true) {
+  uiMode = mode === 'expert' ? 'expert' : 'education';
+  const isEdu = uiMode === 'education';
+  document.body.dataset.ui = uiMode;
+  $('ui-edu')?.classList.toggle('active', isEdu);
+  $('ui-exp')?.classList.toggle('exp-active', !isEdu);
+  if ($('hdr-title')) $('hdr-title').textContent = isEdu ? 'Sign Studio' : 'Symbol-to-Avatar Studio';
+  if ($('nav-studio')) $('nav-studio').textContent = isEdu ? 'Studio' : 'Studio (A/B + Piano Roll)';
+  if ($('nav-examples')) $('nav-examples').textContent = isEdu ? 'Learn Examples' : 'Worked Examples';
+  if ($('nav-symbols')) $('nav-symbols').textContent = isEdu ? 'Hand Explorer' : 'Symbol Lab';
+  if ($('toggle-grammar')) $('toggle-grammar').textContent = isEdu ? 'Statement ↔ Question Face' : 'Toggle statement ↔ question';
+  if ($('seq-lbl-text')) $('seq-lbl-text').textContent = isEdu ? 'Type Signs to Play:' : 'Sequence Input:';
+  if ($('seq-run')) $('seq-run').textContent = isEdu ? 'Play Sequence' : 'Compile & Play';
+  if ($('seq-input')) {
+    $('seq-input').placeholder = isEdu
+      ? 'e.g. HELLO -> NICE -> MEET -> YOU   or   PLEASE -> AGAIN'
+      : 'Type signs or {phoneme} blocks, e.g. YOU -> GO -> WHERE?   or   {1H imrp:flat @TRUNK >circle}';
+  }
+  if ($('vp-b-title')) {
+    $('vp-b-title').textContent = isEdu ? '3D ASL Signer (Natural Rhythm & Expression)' : 'SignMIDI expressive';
+  }
+  if (persist) {
+    try { sessionStorage.setItem('signmidi_ui_mode', uiMode); } catch {}
+  }
+  requestAnimationFrame(() => {
+    window.dispatchEvent(new Event('resize'));
+    if (score) renderRoll();
+  });
+}
+
+if ($('ui-edu')) $('ui-edu').onclick = () => applyUiMode('education', true);
+if ($('ui-exp')) $('ui-exp').onclick = () => applyUiMode('expert', true);
+if ($('banner-to-edu')) $('banner-to-edu').onclick = () => applyUiMode('education', true);
+if ($('compare-robot')) {
+  $('compare-robot').onclick = () => {
+    compareRoboticInEdu = !compareRoboticInEdu;
+    $('viewports')?.classList.toggle('split-compare', compareRoboticInEdu);
+    $('compare-robot').classList.toggle('compare-on', compareRoboticInEdu);
+    $('compare-robot').textContent = compareRoboticInEdu ? 'Hide Robotic Side-by-Side' : 'Compare vs. Robotic';
+    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+  };
+}
+
 // Live Sequence Input bar
 const seqInputEl = $('seq-input');
 const seqFeedbackEl = $('seq-feedback');
@@ -351,7 +482,9 @@ function runStudioSequence(text) {
     const compiled = compileSequenceText(text);
     seqInputEl.classList.remove('invalid');
     seqFeedbackEl.className = 'seq-msg ok';
-    seqFeedbackEl.textContent = `Compiled ${compiled.steps.length} ${compiled.steps.length === 1 ? 'action' : 'actions'} (${compiled.glossTitle}) → ${compiled.byteLen} B .smid`;
+    seqFeedbackEl.textContent = uiMode === 'education'
+      ? `Playing ${compiled.steps.length} ${compiled.steps.length === 1 ? 'sign' : 'signs'}: ${compiled.glossTitle}`
+      : `Compiled ${compiled.steps.length} ${compiled.steps.length === 1 ? 'action' : 'actions'} (${compiled.glossTitle}) → ${compiled.byteLen} B .smid`;
     if (!userLockedSpeed) setPlaybackRate(0.75, false);
     setScore(compiled.score, compiled.byteLen);
     playing = true;
@@ -367,7 +500,7 @@ function runStudioSequence(text) {
 if (seqPresetsEl) {
   for (const p of SEQUENCE_PRESETS) {
     const chip = document.createElement('button');
-    chip.className = 'seq-chip';
+    chip.className = 'seq-chip' + (p.expertOnly ? ' expert-only' : '');
     chip.type = 'button';
     chip.textContent = p.label;
     chip.title = p.text;
@@ -395,11 +528,21 @@ function activeNote(tick) {
 }
 
 async function boot() {
+  const params = new URLSearchParams(location.search);
+  if (params.has('ui')) {
+    applyUiMode(params.get('ui'), true);
+  } else {
+    try {
+      const savedUi = sessionStorage.getItem('signmidi_ui_mode');
+      applyUiMode(savedUi === 'expert' ? 'expert' : 'education', false);
+    } catch {
+      applyUiMode('education', false);
+    }
+  }
   const [avatarA, avatarB] = await Promise.all([
     createAvatar($('stage-a'), 0x3fd0c9, 'load-a'),
     createAvatar($('stage-b'), 0xff9d4c, 'load-b'),
   ]);
-  const params = new URLSearchParams(location.search);
   if (params.has('speed')) {
     setPlaybackRate(parseFloat(params.get('speed')), true);
   } else {
