@@ -438,6 +438,7 @@ function applyUiMode(mode, persist = true) {
   if ($('nav-studio')) $('nav-studio').textContent = isEdu ? 'Studio' : 'Studio (A/B + Piano Roll)';
   if ($('nav-examples')) $('nav-examples').textContent = isEdu ? 'Learn Examples' : 'Worked Examples';
   if ($('nav-symbols')) $('nav-symbols').textContent = isEdu ? 'Hand Explorer' : 'Symbol Lab';
+  if ($('nav-bridge')) $('nav-bridge').textContent = isEdu ? 'Live Bridge' : 'Live Bridge (Preview)';
   if ($('toggle-grammar')) $('toggle-grammar').textContent = isEdu ? 'Statement ↔ Question Face' : 'Toggle statement ↔ question';
   if ($('seq-lbl-text')) $('seq-lbl-text').textContent = isEdu ? 'Type Signs to Play:' : 'Sequence Input:';
   if ($('seq-run')) $('seq-run').textContent = isEdu ? 'Play Sequence' : 'Compile & Play';
@@ -559,7 +560,15 @@ async function boot() {
     }
   }
   let loadedFromTransfer = false;
-  if (params.get('from') === 'examples') {
+  if (params.has('seq') && params.get('seq').trim()) {
+    const qSeq = params.get('seq').trim();
+    if (seqInputEl) seqInputEl.value = qSeq;
+    runStudioSequence(qSeq);
+    if (score) {
+      await rebuildPhrase();
+      loadedFromTransfer = true;
+    }
+  } else if (params.get('from') === 'examples') {
     try {
       const rawTransfer = sessionStorage.getItem('signmidi_transfer_score');
       if (rawTransfer) {

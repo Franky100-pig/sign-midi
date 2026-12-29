@@ -607,6 +607,7 @@ function applyUiMode(nextMode, persist = true) {
   if ($('nav-studio')) $('nav-studio').textContent = isEdu ? 'Studio' : 'Studio (A/B + Piano Roll)';
   if ($('nav-examples')) $('nav-examples').textContent = isEdu ? 'Learn Examples' : 'Worked Examples';
   if ($('nav-symbols')) $('nav-symbols').textContent = isEdu ? 'Hand Explorer' : 'Symbol Lab';
+  if ($('nav-bridge')) $('nav-bridge').textContent = isEdu ? 'Live Bridge' : 'Live Bridge (Preview)';
   if ($('lib-title')) $('lib-title').textContent = isEdu ? 'ASL Practice Library' : 'Curated ASL Library';
   if ($('mode-words')) $('mode-words').textContent = `Common Words (${WORKED_WORDS.length})`;
   if ($('mode-sentences')) $('mode-sentences').textContent = isEdu ? `Sentences (${WORKED_SENTENCES.length})` : `Worked Sentences (${WORKED_SENTENCES.length})`;

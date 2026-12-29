@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SignMIDI — Live Two-Way Bridge (Preview)</title>
+  <style>
+    :root {
+      --bg: #0e1117; --panel: #161b24; --panel-2: #1d2430; --border: #2b3444;
+      --text: #e6edf5; --muted: #8b98ac; --blue: #4c9aff; --orange: #ff9d4c;
+      --teal: #3fd0c9; --purple: #b088ff; --danger: #ff6b6b; --green: #5ad89a;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    header { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--panel); }
+    h1 { font-size: 16px; font-weight: 600; margin: 0; letter-spacing: .2px; }
+    h1 span { color: var(--blue); }
+    .sub { color: var(--muted); font-size: 12.5px; }
+    .spacer { flex: 1; }
+    nav { display: flex; gap: 6px; flex-wrap: wrap; }
+    nav a { padding: 7px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel-2); font-size: 12.5px; color: var(--text); text-decoration: none; }
+    nav a:hover { border-color: var(--blue); }
+    nav a.active { border-color: var(--blue); color: var(--blue); font-weight: 600; }
+
+    .mode-switch-pill { display: inline-flex; align-items: center; background: #10151e; border: 1px solid var(--border); border-radius: 9px; padding: 3px; gap: 2px; }
+    .mode-switch-pill button { border: none; background: transparent; color: var(--muted); border-radius: 6px; padding: 6px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+    .mode-switch-pill button.active { background: var(--teal); color: #061318; }
+    .mode-switch-pill button.exp-active { background: var(--purple); color: #0c0718; }
+
+    .expert-banner { background: linear-gradient(90deg, rgba(63, 208, 201, .14), rgba(76, 154, 255, .14)); border-bottom: 1px solid rgba(63, 208, 201, .38); padding: 10px 20px; display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; font-size: 13.5px; color: #dff7f5; }
+    .expert-banner b { color: var(--teal); }
+    .expert-banner button { background: var(--teal); border: 1px solid var(--teal); color: #061318; font-weight: 700; padding: 6px 14px; border-radius: 8px; cursor: pointer; }
+
+    button, a.btn { appearance: none; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); border-radius: 8px; padding: 8px 13px; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; transition: border-color .15s, background .15s; }
+    button:hover, a.btn:hover { border-color: var(--blue); }
+    button.primary, a.btn.primary { background: var(--blue); border-color: var(--blue); color: #08111f; }
+    button.teal-btn { background: rgba(63, 208, 201, .16); border-color: var(--teal); color: var(--teal); }
+    button.ghost-disabled { opacity: .68; border-style: dashed; }
+
+    main { max-width: 1360px; margin: 0 auto; padding: 16px 20px 32px; display: flex; flex-direction: column; gap: 16px; }
+
+    .scaffold-notice { background: linear-gradient(90deg, rgba(76, 154, 255, .11), rgba(176, 136, 255, .11)); border: 1px solid rgba(76, 154, 255, .36); border-radius: 12px; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+    .scaffold-pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; background: rgba(255, 157, 76, .18); color: var(--orange); border: 1px solid rgba(255, 157, 76, .45); margin-right: 8px; }
+
+    .top-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .dir-tabs { display: inline-flex; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 4px; gap: 4px; flex-wrap: wrap; }
+    .dir-tab { border: none; background: transparent; color: var(--muted); border-radius: 7px; padding: 7px 13px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .dir-tab.active { background: var(--panel-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--blue); }
+
+    .bridge-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+    .bridge-grid[data-focus="en2asl"] #panel-slr { display: none; }
+    .bridge-grid[data-focus="en2asl"] { grid-template-columns: 1fr; max-width: 860px; margin: 0 auto; width: 100%; }
+    .bridge-grid[data-focus="slr2en"] #panel-en2asl { display: none; }
+    .bridge-grid[data-focus="slr2en"] { grid-template-columns: 1fr; max-width: 860px; margin: 0 auto; width: 100%; }
+
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+    .card-head { padding: 13px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .dir-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--teal); }
+    .dir-dot.cam { background: var(--orange); }
+    .card-title { font-weight: 700; font-size: 14.5px; }
+    .status-tag { margin-left: auto; font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); }
+    .card-body { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+
+    .input-wrap { display: flex; flex-direction: column; gap: 8px; }
+    .field-lbl { font-size: 12.5px; font-weight: 600; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+    textarea.en-box { width: 100%; min-height: 78px; resize: vertical; background: #10151e; color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; outline: none; }
+    textarea.en-box:focus { border-color: var(--blue); }
+
+    .chip-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+    .sample-chip { border: 1px solid var(--border); background: var(--panel-2); color: var(--text); border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 500; cursor: pointer; }
+    .sample-chip:hover, .sample-chip.active { border-color: var(--teal); color: var(--teal); background: rgba(63, 208, 201, .10); }
+
+    .action-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .grammar-bridge { background: #111620; border: 1px solid var(--border); border-radius: 11px; padding: 13px 14px; display: flex; flex-direction: column; gap: 10px; }
+    .gb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--teal); font-weight: 700; text-transform: uppercase; letter-spacing: .35px; }
+    .gloss-tokens { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .g-tok { background: var(--panel-2); border: 1px solid rgba(63, 208, 201, .4); color: var(--text); padding: 6px 11px; border-radius: 8px; font: 700 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .g-arrow { color: var(--muted); font-weight: 700; }
+    .face-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 157, 76, .14); border: 1px solid rgba(255, 157, 76, .42); color: var(--orange); font-size: 12px; font-weight: 600; }
+    .gb-why { font-size: 13px; color: #c7d4e6; line-height: 1.5; }
+    .rule-trace { font: 11.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--purple); background: #0c1018; border: 1px solid #242d3d; border-radius: 8px; padding: 8px 10px; }
+
+    .stage-placeholder { height: 220px; border-radius: 11px; border: 1px dashed #364358; background: radial-gradient(circle at 50% 38%, #1a2332, #10151e 78%); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 18px; gap: 8px; position: relative; }
+    .stage-placeholder svg { width: 54px; height: 54px; stroke: var(--teal); opacity: .88; }
+    .stage-placeholder.cam-stage svg { stroke: var(--orange); }
+    .privacy-pill { position: absolute; top: 10px; right: 10px; font-size: 11px; font-weight: 600; padding: 4px 9px; border-radius: 999px; background: rgba(90, 216, 154, .13); border: 1px solid rgba(90, 216, 154, .4); color: var(--green); }
+
+    .out-box { background: #111620; border: 1px solid var(--border); border-radius: 11px; padding: 13px 14px; display: flex; flex-direction: column; gap: 8px; }
+    .en-out-text { font-size: 16px; font-weight: 600; color: var(--text); }
+
+    .slot-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .slot-item { background: var(--panel-2); border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px; font-size: 12px; }
+    .slot-item b { display: block; color: var(--text); margin-bottom: 2px; font-size: 12.5px; }
+    .slot-item span { color: var(--muted); font-size: 11.5px; }
+
+    .toast-note { font-size: 12.5px; color: #b9f3e4; background: rgba(63, 208, 201, .11); border: 1px solid rgba(63, 208, 201, .35); border-radius: 8px; padding: 8px 11px; display: none; }
+    .toast-note.show { display: block; }
+
+    body[data-ui="education"] .expert-only { display: none !important; }
+    body[data-ui="expert"] .edu-only { display: none !important; }
+    body[data-ui="education"] button, body[data-ui="education"] a.btn { min-height: 36px; }
+
+    @media (max-width: 980px) {
+      .bridge-grid { grid-template-columns: 1fr; }
+      .slot-list { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body data-ui="education">
+  <div class="expert-banner expert-only" role="region" aria-label="Education mode guidance">
+    <span><b>Not sure what all these technical pipelines and model slots mean?</b> Switch to <b>Education Mode</b> for a clean, easy-to-follow communication workspace!</span>
+    <button type="button" id="banner-to-edu">Switch to Education Mode</button>
+  </div>
+
+  <header>
+    <div>
+      <h1><span>SignMIDI</span> · <span id="hdr-title">Live Two-Way Bridge</span></h1>
+      <div class="sub edu-only">Everyday two-way communication &amp; learning between English speakers and ASL signers.</div>
+      <div class="sub expert-only">Bidirectional Spoken/Written English ↔ SignMIDI (.smid) ↔ On-Device MediaPipe + ONNX SLR workspace scaffold</div>
+    </div>
+    <div class="spacer"></div>
+    <nav>
+      <a href="./index.html" id="nav-studio">Studio</a>
+      <a href="./examples.html" id="nav-examples">Learn Examples</a>
+      <a href="./symbols.html" id="nav-symbols">Hand Explorer</a>
+      <a href="./translate.html" class="active" id="nav-bridge">Live Bridge</a>
+      <a href="https://github.com/Franky100-pig/sign-midi/blob/main/docs/BIDIRECTIONAL_BRIDGE_PLAN.md" target="_blank" class="expert-only">Bridge Plan ↗</a>
+    </nav>
+    <div class="mode-switch-pill" role="group" aria-label="View mode">
+      <button type="button" id="ui-edu" class="active" title="Clean everyday communication &amp; learning view">Education</button>
+      <button type="button" id="ui-exp" title="Show open-source model slots, grammar rule traces &amp; .smid channel mappings">Expert</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="scaffold-notice" aria-label="Workspace preview status">
+      <div>
+        <span class="scaffold-pill">Preview Scaffold</span>
+        <span class="edu-only"><b>Two-Way Bridge Layout Ready:</b> Click any sample phrase below to preview how English converts into ASL word order (left) and how camera sign recognition speaks back in English (right). Live automatic engines plug in next!</span>
+        <span class="expert-only"><b>Phase 1 UI Scaffold:</b> Layout &amp; data contracts staged for Phase 2 (<code>compromise</code> + ZurichNLP MIT glosser + StudioGalt CC0 lazy mocap) and Phase 3–4 (<code>@mediapipe/tasks-vision</code> + <code>onnxruntime-web</code> GISLR 250-sign &amp; ASLFR models).</span>
+      </div>
+      <a class="btn expert-only" href="https://github.com/Franky100-pig/sign-midi/blob/main/docs/BIDIRECTIONAL_BRIDGE_PLAN.md" target="_blank">Read Architecture Spec ↗</a>
+    </section>
+
+    <div class="top-controls">
+      <div class="dir-tabs" role="tablist" aria-label="Communication direction">
+        <button type="button" class="dir-tab active" data-dir="both" id="tab-both">Two-Way Split View</button>
+        <button type="button" class="dir-tab" data-dir="en2asl" id="tab-en2asl">English / Voice → ASL Sign</button>
+        <button type="button" class="dir-tab" data-dir="slr2en" id="tab-slr2en">Camera Sign → English &amp; Voice</button>
+      </div>
+      <div id="bridge-toast" class="toast-note" role="status" aria-live="polite"></div>
+    </div>
+
+    <div class="bridge-grid" id="bridge-grid" data-focus="both">
+      <!-- Direction A: English / Speech -> 3D ASL -->
+      <section class="card" id="panel-en2asl" aria-labelledby="title-en2asl">
+        <div class="card-head">
+          <span class="dir-dot"></span>
+          <span class="card-title" id="title-en2asl">Hearing → Deaf · Type or Speak English</span>
+          <span class="status-tag" id="tag-en2asl">Phase 2 Slot</span>
+        </div>
+        <div class="card-body">
+          <div class="input-wrap">
+            <div class="field-lbl">
+              <label for="en-input">Everyday English Sentence</label>
+              <span class="expert-only">Parser slot: compromise (MIT) + ZurichNLP ASL rules (MIT)</span>
+            </div>
+            <textarea id="en-input" class="en-box" placeholder="Type a short everyday sentence, e.g., Where are you going?">Where are you going?</textarea>
+          </div>
+
+          <div class="chip-row" id="en-samples">
+            <span>Sample phrases:</span>
+          </div>
+
+          <div class="action-bar">
+            <button type="button" class="primary" id="btn-preview-gloss">Preview ASL Word Order</button>
+            <button type="button" class="ghost-disabled" id="btn-mic-stub" title="Browser Web Speech microphone input plugs in during Phase 2">Speak English (Phase 2)</button>
+            <a class="btn teal-btn" id="btn-open-studio" href="./index.html?seq=YOU%20-%3E%20GO%20-%3E%20WHERE%3F">Play on 3D Signer in Studio ↗</a>
+          </div>
+
+          <div class="grammar-bridge" aria-live="polite">
+            <div class="gb-head">
+              <span id="gb-title">Grammar Bridge · How ASL Orders This Meaning</span>
+              <span class="face-pill" id="gb-face">Furrowed Brows (Wh-Question)</span>
+            </div>
+            <div class="gloss-tokens" id="gb-tokens"></div>
+            <div class="gb-why" id="gb-why"></div>
+            <div class="rule-trace expert-only" id="gb-trace"></div>
+          </div>
+
+          <div class="stage-placeholder">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="6" r="3"></circle>
+              <path d="M6 20v-2a6 6 0 0 1 12 0v2"></path>
+              <path d="M4 13l3-2 2 2"></path>
+              <path d="M20 13l-3-2-2 2"></path>
+            </svg>
+            <div><b>Embedded 3D ASL Signer Stage (Plugs In Next)</b></div>
+            <div class="sub">Will stream the SignMIDI Studio-Clay 3D avatar directly inside this panel, backed by StudioGalt CC0 mocap clips &amp; fingerspelling fallback.</div>
+          </div>
+
+          <div class="slot-list expert-only">
+            <div class="slot-item">
+              <b>Grammar &amp; Lemma Engine (MIT)</b>
+              <span><code>compromise</code> POS/lemma + <code>spoken-to-signed-translation</code> time-fronting, copula/article drop &amp; Wh-final rules</span>
+            </div>
+            <div class="slot-item">
+              <b>Motion Lexicon Source (CC0 + Apache-2.0)</b>
+              <span>On-demand StudioGalt Mixamo pose packs (2,100+ signs) + <code>@three-ws/sign-language</code> + <code>.smid</code> CH2/CH3</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Direction B: Webcam / Video Sign -> English & Speech -->
+      <section class="card" id="panel-slr" aria-labelledby="title-slr">
+        <div class="card-head">
+          <span class="dir-dot cam"></span>
+          <span class="card-title" id="title-slr">Deaf → Hearing · Sign on Camera to Text &amp; Voice</span>
+          <span class="status-tag" id="tag-slr">Phase 3–4 Slot</span>
+        </div>
+        <div class="card-body">
+          <div class="stage-placeholder cam-stage">
+            <span class="privacy-pill">100% On-Device · No Video Uploaded</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2" y="5" width="14" height="14" rx="2.5"></rect>
+              <path d="M16 10l5-3v10l-5-3z"></path>
+              <circle cx="9" cy="12" r="2.2"></circle>
+            </svg>
+            <div><b>Webcam &amp; Local Video Landmark Stage (Plugs In Next)</b></div>
+            <div class="sub">Real-time hand, upper-body, and eyebrow/head grammar tracking runs locally in your browser via WebGL / WebAssembly.</div>
+          </div>
+
+          <div class="action-bar">
+            <button type="button" class="ghost-disabled" id="btn-cam-stub">Start Camera (Phase 3)</button>
+            <button type="button" class="ghost-disabled" id="btn-vid-stub">Test Video Clip (Phase 3)</button>
+            <button type="button" class="teal-btn" id="btn-tts-preview">Read English Aloud (Preview)</button>
+          </div>
+
+          <div class="chip-row" id="slr-samples">
+            <span>Simulate captured sign stream:</span>
+          </div>
+
+          <div class="grammar-bridge" aria-live="polite">
+            <div class="gb-head">
+              <span>Captured Sign &amp; Facial Grammar Stream (Simulated Preview)</span>
+              <span class="face-pill" id="slr-face">Raised Brows (Yes/No Question)</span>
+            </div>
+            <div class="gloss-tokens" id="slr-tokens"></div>
+            <div class="rule-trace expert-only" id="slr-trace"></div>
+          </div>
+
+          <div class="out-box">
+            <div class="field-lbl">
+              <span>Reconstructed Everyday English (For Hearing Partner)</span>
+              <span class="expert-only">Confidence filter + Non-Manual question/negation fusion</span>
+            </div>
+            <div class="en-out-text" id="slr-english">"Hello! Do you want help?"</div>
+            <div class="sub" id="slr-note">Notice how raised eyebrows turn "YOU WANT HELP" into a polite Yes/No question automatically.</div>
+          </div>
+
+          <div class="slot-list expert-only">
+            <div class="slot-item">
+              <b>Keypoint &amp; NMF Extractor (Apache-2.0)</b>
+              <span><code>@mediapipe/tasks-vision</code> (543 3D Holistic points + 52 ARKit blendshapes → <code>CC20/21/22</code>)</span>
+            </div>
+            <div class="slot-item">
+              <b>On-Device Classifiers (MIT / Apache-2.0)</b>
+              <span><code>onnxruntime-web</code> running PopSign / Kaggle GISLR (250 everyday signs) + ASLFR fingerspelling</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script type="module" src="./translate.js"></script>
+</body>
+</html>

@@ -400,6 +400,7 @@ function applyUiMode(nextMode, persist = true) {
   if ($('nav-studio')) $('nav-studio').textContent = isEdu ? 'Studio' : 'Studio (A/B + Piano Roll)';
   if ($('nav-examples')) $('nav-examples').textContent = isEdu ? 'Learn Examples' : 'Worked Examples';
   if ($('nav-symbols')) $('nav-symbols').textContent = isEdu ? 'Hand Explorer' : 'Symbol Lab';
+  if ($('nav-bridge')) $('nav-bridge').textContent = isEdu ? 'Live Bridge' : 'Live Bridge (Preview)';
   if ($('cat-head-title')) $('cat-head-title').textContent = isEdu ? 'Building Blocks' : 'Standard symbols';
   if ($('stage-card-title')) $('stage-card-title').textContent = isEdu ? '3D Hand & Face View' : 'Avatar renderer';
   if ($('comp-head-title')) $('comp-head-title').textContent = isEdu ? 'Try Customizing Hands & Face' : 'Compose a SignNote';

@@ -4,17 +4,19 @@ Zero-build, zero-backend, 100% English browser suite that compiles, decodes, enc
 
 **Live on GitHub Pages**:
 - **Studio (A/B + Live Sequence + Piano Roll)**: <https://franky100-pig.github.io/sign-midi/>
-- **Worked Examples (24 Words + 7 Sentences + Sequence Input)**: <https://franky100-pig.github.io/sign-midi/examples.html>
+- **Worked Examples (35 Words + 14 Sentences + Sequence Input)**: <https://franky100-pig.github.io/sign-midi/examples.html>
 - **Standard Symbol Lab (Phonemes + CC71/CC74)**: <https://franky100-pig.github.io/sign-midi/symbols.html>
+- **Live Bridge (Two-Way English ↔ ASL Preview)**: <https://franky100-pig.github.io/sign-midi/translate.html>
 
 ## Run locally
 
 ```bash
 # from the repository root
 python3 -m http.server 8000
-# open http://127.0.0.1:8000/web/              (Studio)
-# open http://127.0.0.1:8000/web/examples.html (Worked Examples)
-# open http://127.0.0.1:8000/web/symbols.html  (Symbol Lab)
+# open http://127.0.0.1:8000/web/               (Studio)
+# open http://127.0.0.1:8000/web/examples.html  (Worked Examples)
+# open http://127.0.0.1:8000/web/symbols.html   (Symbol Lab)
+# open http://127.0.0.1:8000/web/translate.html (Live Bridge Preview)
 ```
 
 An HTTP server is required (ES modules + `fetch` do not work over `file://`). All vendor libraries and 3D mocap clips are bundled locally — no CDN or external account needed.
