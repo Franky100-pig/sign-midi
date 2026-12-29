@@ -1,4 +1,5 @@
-import { THREE, MOCAP, parseSMID, getClipForGloss, createAvatar, bakePhraseClip, coreStrokeState } from './core.js';
+import { THREE, MOCAP, encodeSMID, parseSMID, getClipForNote, createAvatar, bakePhraseClip, coreStrokeState } from './core.js';
+import { compileSequenceText, SEQUENCE_PRESETS } from './sequence_parser.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -26,7 +27,8 @@ function setScore(next, byteSize = null) {
   originalCC21 = score.controls.filter((c) => c.cc_number === 21).map((c) => c.value);
   questionMode = originalCC21.some((v) => v > 85);
   $('score-info').textContent = `${score.notes.length} notes · ${score.controls.length} CC events · ${score.ppqn} ppqn`;
-  if (byteSize !== null) $('smid-size').textContent = `${byteSize} B`;
+  const computedSize = byteSize ?? encodeSMID(score).byteLength;
+  $('smid-size').textContent = `${computedSize} B`;
   buildWarpTables();
   renderRoll();
   rebuildPhrase();
@@ -44,24 +46,24 @@ async function rebuildPhrase() {
   if (!notes.length) return;
   $('status').textContent = 'Compiling continuous phrase…';
   const lex = new Map(score.lexicon.map((e) => [e.lex_id, e]));
-  const glosses = [...new Set(notes.map((n) => lex.get(n.lex_id)?.gloss).filter(Boolean))];
-  const loaded = await Promise.all(glosses.map(async (g) => [g, await getClipForGloss(g)]));
+  const loaded = await Promise.all(notes.map((n) => getClipForNote(n, lex.get(n.lex_id)?.gloss)));
   if (gen !== bakeGeneration) return;
-  const clipMap = new Map(loaded);
   const segments = notes.map((n, i) => {
-    const gloss = lex.get(n.lex_id)?.gloss ?? '—';
+    const gloss = lex.get(n.lex_id)?.gloss ?? 'CUSTOM';
+    const res = loaded[i];
     const prev = notes[i - 1], next = notes[i + 1];
     const gapBefore = prev ? n.tick_on - (prev.tick_on + prev.duration) : Infinity;
     const gapAfter = next ? next.tick_on - (n.tick_on + n.duration) : Infinity;
+    const isMocap = res?.source?.includes('mocap');
     return {
-      clip: clipMap.get(gloss)?.clip ?? null,
+      clip: res?.clip ?? null,
       gloss,
-      source: clipMap.get(gloss)?.source ?? 'idle',
+      source: res?.source ?? 'idle',
       note: n,
       startTick: n.tick_on,
       endTick: n.tick_on + n.duration,
-      uStart: gapBefore < 240 ? 0.22 : (clipMap.get(gloss)?.source?.includes('mocap') ? 0.10 : 0.04),
-      uEnd: gapAfter < 240 ? 0.78 : (clipMap.get(gloss)?.source?.includes('mocap') ? 0.90 : 0.96),
+      uStart: gapBefore < 240 ? 0.22 : (isMocap ? 0.10 : 0.04),
+      uEnd: gapAfter < 240 ? 0.78 : (isMocap ? 0.90 : 0.96),
     };
   });
   phraseSegments = segments;
@@ -69,7 +71,12 @@ async function rebuildPhrase() {
   renderPhraseMap();
   const opts = { durationSec: totalTicks / score.ppqn, ppqn: score.ppqn, sampleRate: 60 };
   phraseA = bakePhraseClip(segments, { ...opts, phaseFn: (_, p) => p, name: 'phrase-linear' });
-  phraseB = bakePhraseClip(segments, { ...opts, phaseFn: (note, p) => warpedPhase(note, p), name: 'phrase-expressive' });
+  phraseB = bakePhraseClip(segments, {
+    ...opts,
+    phaseFn: (note, p) => warpedPhase(note, p),
+    arcFn: (_, tick) => sampleCC(74, tick, 64),
+    name: 'phrase-expressive',
+  });
   $('status').textContent = '';
 }
 
@@ -165,7 +172,7 @@ function renderRoll() {
   const lanes = [
     { y: 22, h: 58, label: 'CH0' },
     { y: 82, h: 40, label: 'VEL' },
-    { y: 124, h: 38, label: 'CC11' },
+    { y: 124, h: 38, label: 'CH2 CC' },
     { y: 164, h: 38, label: 'CC20/21' },
     { y: 204, h: 38, label: 'CC23' },
   ];
@@ -219,6 +226,8 @@ function renderRoll() {
     ctx.stroke();
   };
   drawCC(11, '#3fd0c9', 160, 34);
+  drawCC(71, '#ffd166', 160, 34);
+  drawCC(74, '#7be495', 160, 34);
   drawCC(20, '#5ad1ff', 200, 32);
   drawCC(21, '#b088ff', 200, 32);
   drawCC(23, '#ff6fa5', 240, 32);
@@ -273,6 +282,57 @@ $('file').onchange = async (e) => {
     $('status').textContent = `Load failed: ${err.message}`;
   }
 };
+
+// Live Sequence Input bar
+const seqInputEl = $('seq-input');
+const seqFeedbackEl = $('seq-feedback');
+const seqPresetsEl = $('seq-presets');
+
+function runStudioSequence(text) {
+  if (!seqInputEl || !seqFeedbackEl) return;
+  try {
+    const compiled = compileSequenceText(text);
+    seqInputEl.classList.remove('invalid');
+    seqFeedbackEl.className = 'seq-msg ok';
+    seqFeedbackEl.textContent = `Compiled ${compiled.steps.length} ${compiled.steps.length === 1 ? 'action' : 'actions'} (${compiled.glossTitle}) → ${compiled.byteLen} B .smid`;
+    playbackRate = 0.85;
+    if ($('rate')) $('rate').value = '0.85';
+    setScore(compiled.score, compiled.byteLen);
+    playing = true;
+    $('play').textContent = 'Pause';
+    $('status').textContent = '';
+  } catch (err) {
+    seqInputEl.classList.add('invalid');
+    seqFeedbackEl.className = 'seq-msg err';
+    seqFeedbackEl.textContent = err.message;
+  }
+}
+
+if (seqPresetsEl) {
+  for (const p of SEQUENCE_PRESETS) {
+    const chip = document.createElement('button');
+    chip.className = 'seq-chip';
+    chip.type = 'button';
+    chip.textContent = p.label;
+    chip.title = p.text;
+    chip.onclick = () => {
+      seqInputEl.value = p.text;
+      runStudioSequence(p.text);
+    };
+    seqPresetsEl.appendChild(chip);
+  }
+}
+if ($('seq-run')) {
+  $('seq-run').onclick = () => runStudioSequence(seqInputEl.value);
+}
+if (seqInputEl) {
+  seqInputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      runStudioSequence(seqInputEl.value);
+    }
+  });
+}
 
 function activeNote(tick) {
   return score.notes.find((n) => n.tick_on <= tick && tick < n.tick_on + n.duration && n.channel === 0) ?? null;
@@ -339,6 +399,8 @@ async function boot() {
     if (score) {
       const note = activeNote(currentTick);
       const cc11 = sampleCC(11, currentTick);
+      const cc71 = sampleCC(71, currentTick, 64);
+      const cc74 = sampleCC(74, currentTick, 64);
       const nowSec = now / 1000;
       const expression = {
         browRaise: Math.max(0, (sampleCC(20, currentTick) - 64) / 63),
@@ -350,8 +412,8 @@ async function boot() {
         const tSec = currentTick / score.ppqn;
         const activeSeg = note ? phraseInfo.get(note) : null;
         const strokeInfo = coreStrokeState(activeSeg, currentTick, (n, p) => warpedPhase(n, p));
-        avatarA.setPose(phraseA, tSec, null, nowSec, cc11, 'phrase-linear');
-        avatarB.setPose(phraseB, tSec, expression, nowSec, cc11, 'phrase-expressive', null, strokeInfo);
+        avatarA.setPose(phraseA, tSec, null, nowSec, 64, 'phrase-linear', null, null, 64);
+        avatarB.setPose(phraseB, tSec, expression, nowSec, cc11, 'phrase-expressive', null, strokeInfo, cc71);
         let display = note ? phraseInfo.get(note) : null;
         if (!display) for (const s of phraseSegments) if (s.startTick <= currentTick) display = s;
         display ??= phraseSegments[0] ?? null;
@@ -361,8 +423,8 @@ async function boot() {
         $('src-b').textContent = display?.source ?? 'idle';
         updateSymbolBadges(display);
       } else {
-        avatarA.setPose(null, 0, null, nowSec, cc11);
-        avatarB.setPose(null, 0, expression, nowSec, cc11);
+        avatarA.setPose(null, 0, null, nowSec, 64, null, null, null, 64);
+        avatarB.setPose(null, 0, expression, nowSec, cc11, null, null, null, cc71);
         $('gloss-a').textContent = '—';
         $('gloss-b').textContent = '—';
         $('src-a').textContent = 'idle';
@@ -370,6 +432,8 @@ async function boot() {
         updateSymbolBadges(null);
       }
       $('speed-b').textContent = Math.round(cc11);
+      if ($('cc71-b')) $('cc71-b').textContent = Math.round(cc71);
+      if ($('cc74-b')) $('cc74-b').textContent = Math.round(cc74);
       $('cc20-b').textContent = Math.round(sampleCC(20, currentTick));
       $('brow-a').textContent = '64';
       $('brow-b').textContent = Math.round(sampleCC(21, currentTick));

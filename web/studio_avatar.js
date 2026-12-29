@@ -940,6 +940,7 @@ export function buildStudioAvatarInstance(accentHex = 0xff9d4c, showTrail = fals
     const active = isObj ? (opts.active ?? true) : true;
     const strokeId = isObj ? (opts.strokeId ?? 'default') : 'default';
     const isCircle = isObj ? Boolean(opts.isCircle) : false;
+    const tensionScale = isObj ? (opts.tensionScale ?? 1.0) : 1.0;
     const dt = isObj ? (opts.dt ?? 1 / 60) : 1 / 60;
 
     if (reset) {
@@ -1052,7 +1053,7 @@ export function buildStudioAvatarInstance(accentHex = 0xff9d4c, showTrail = fals
 
       const alpha = Math.pow(i / (nPts - 1), 1.3);
       const taperEnd = i === nPts - 1 ? 0.55 : 1.0;
-      const rad = (0.0014 + 0.0038 * alpha) * taperEnd;
+      const rad = (0.0014 + 0.0038 * alpha) * taperEnd * tensionScale;
       cTmp.copy(cTeal).lerp(cAccent, alpha);
 
       for (let j = 0; j < TRAIL_SIDES; j++) {
