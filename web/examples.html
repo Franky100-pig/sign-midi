@@ -80,10 +80,24 @@
 
     .inspector-body { padding: 13px 15px; display: flex; flex-direction: column; gap: 12px; }
     .meaning-box h2 { margin: 0 0 3px; font-size: 17px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-    .meaning-box h2 .zh { font-size: 13px; color: var(--teal); font-weight: 500; }
+    .meaning-box h2 .sub-tag { font-size: 13px; color: var(--teal); font-weight: 500; }
     .choreo { margin: 6px 0 0; color: #cdd9ea; font-size: 12.5px; line-height: 1.55; background: var(--panel-2); padding: 9px 11px; border-radius: 8px; border-left: 3px solid var(--blue); }
     .insight-box { background: rgba(255, 157, 76, .08); border: 1px solid rgba(255, 157, 76, .28); border-radius: 8px; padding: 9px 11px; font-size: 12px; color: #f3dcc4; line-height: 1.5; }
     .insight-box b { color: var(--orange); }
+
+    .seq-bar-wrap { max-width: 1660px; margin: 14px auto 0; padding: 0 20px; }
+    .seq-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 11px 14px; display: flex; flex-direction: column; gap: 8px; }
+    .seq-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .seq-label { font-weight: 600; font-size: 12.5px; color: var(--teal); white-space: nowrap; }
+    .seq-input { flex: 1; min-width: 260px; background: #10151e; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 11px; font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; outline: none; }
+    .seq-input:focus { border-color: var(--blue); }
+    .seq-input.invalid { border-color: #ff6b6b; background: rgba(255, 107, 107, .06); }
+    .seq-presets { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
+    .seq-chip { border: 1px solid var(--border); background: var(--panel-2); color: var(--text); border-radius: 999px; padding: 3px 10px; font-size: 11px; cursor: pointer; }
+    .seq-chip:hover { border-color: var(--teal); color: var(--teal); }
+    .seq-feedback { font: 12px ui-monospace, monospace; padding: 7px 10px; border-radius: 7px; display: none; }
+    .seq-feedback.ok { display: block; color: #9ef0dc; background: rgba(63, 208, 201, .10); border: 1px solid rgba(63, 208, 201, .30); }
+    .seq-feedback.err { display: block; color: #ffb3b3; background: rgba(255, 107, 107, .12); border: 1px solid rgba(255, 107, 107, .42); }
 
     .byte-strip { background: #10151e; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font: 11px ui-monospace, monospace; color: var(--teal); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
     .byte-strip span.lbl { color: var(--muted); }
@@ -124,6 +138,27 @@
     </nav>
   </header>
 
+  <section class="seq-bar-wrap" aria-label="Live SignMIDI sequence compiler">
+    <div class="seq-card">
+      <div class="seq-row">
+        <label class="seq-label" for="seq-input">Type a Sign Sequence:</label>
+        <input
+          id="seq-input"
+          class="seq-input"
+          type="text"
+          spellcheck="false"
+          placeholder="e.g. HELLO [warm] -> NICE -> MEET -> YOU   or   {1H imrp:flat @TRUNK >circle}"
+          value="HELLO [warm] -> NICE -> MEET -> YOU"
+        />
+        <button id="seq-run" class="primary">Compile &amp; Play</button>
+      </div>
+      <div class="seq-presets" id="seq-presets">
+        <span>Quick examples:</span>
+      </div>
+      <div id="seq-feedback" class="seq-feedback" role="alert" aria-live="polite"></div>
+    </div>
+  </section>
+
   <div class="layout">
     <!-- Left Column: Curated Words & Sentences Catalog -->
     <section class="card">
@@ -146,7 +181,7 @@
         <div class="loading" id="load">Building seamless Studio-Clay interpreter…</div>
         <div class="overlay-top-left">
           <span class="ov-gloss" id="ov-gloss">HELLO</span>
-          <span class="ov-meaning" id="ov-meaning">Hello / Hi · 你好</span>
+          <span class="ov-meaning" id="ov-meaning">Hello / Hi · Greeting</span>
         </div>
         <div class="overlay-top-right" id="ov-ratio">MP4 ~1.2 MB → .smid 49 B (24,489×)</div>
       </div>
@@ -178,7 +213,7 @@
         <div class="meaning-box">
           <h2>
             <span id="ins-title">HELLO — Hello / Hi</span>
-            <span class="zh" id="ins-zh">你好 · 问候</span>
+            <span class="sub-tag" id="ins-sub">Greeting · Temple Salute</span>
           </h2>
           <div class="choreo" id="ins-choreo"></div>
         </div>

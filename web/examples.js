@@ -1,8 +1,9 @@
 // Worked Examples Controller: connects 24 common ASL words & 7 complete sentences
 // to the seamless Studio-Clay SkinnedMesh interpreter, 9-byte inspector, and A/B Studio.
 
-import { encodeSMID, getClipForGloss, createAvatar, bakePhraseClip, coreStrokeState } from './core.js';
+import { encodeSMID, getClipForNote, createAvatar, bakePhraseClip, coreStrokeState } from './core.js';
 import { WORKED_WORDS, WORKED_SENTENCES, WORD_PROFILES } from './examples_catalog.js';
+import { compileSequenceText, SEQUENCE_PRESETS } from './sequence_parser.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -171,8 +172,9 @@ function describeNMF(score, note) {
 function renderCatalog() {
   const pillsEl = $('cat-pills');
   const listEl = $('ex-list');
+  const listMode = mode === 'sentences' ? 'sentences' : 'words';
 
-  if (mode === 'words') {
+  if (listMode === 'words') {
     pillsEl.style.display = 'flex';
     pillsEl.innerHTML = '';
     for (const cat of CATEGORIES) {
@@ -194,7 +196,7 @@ function renderCatalog() {
 
     for (const item of filtered) {
       const btn = document.createElement('button');
-      btn.className = 'ex-item' + (item.id === activeItem.id ? ' active' : '');
+      btn.className = 'ex-item' + (mode === 'words' && item.id === activeItem.id ? ' active' : '');
       const pairHtml = item.pairBadge ? `<span class="pair-tag">${item.pairBadge}</span>` : '';
       btn.innerHTML = `
         <div class="ex-top">
@@ -203,11 +205,16 @@ function renderCatalog() {
           <span class="ex-bytes">${item.byteLen} B</span>
         </div>
         <div class="ex-sub">
-          <span>${item.zh}</span>
+          <span>${item.subtitle}</span>
           ${pairHtml}
         </div>
       `;
-      btn.onclick = () => selectExample(item);
+      btn.onclick = () => {
+        mode = 'words';
+        $('mode-words').classList.add('active');
+        $('mode-sentences').classList.remove('active');
+        selectExample(item);
+      };
       listEl.appendChild(btn);
     }
   } else {
@@ -217,7 +224,7 @@ function renderCatalog() {
 
     for (const item of WORKED_SENTENCES) {
       const btn = document.createElement('button');
-      btn.className = 'ex-item' + (item.id === activeItem.id ? ' active' : '');
+      btn.className = 'ex-item' + (mode === 'sentences' && item.id === activeItem.id ? ' active' : '');
       btn.innerHTML = `
         <div class="ex-top">
           <span>${item.english}</span>
@@ -227,9 +234,14 @@ function renderCatalog() {
           <span style="font-family:ui-monospace,monospace;color:var(--blue);">${item.glossTitle}</span>
           <span class="pair-tag">${item.grammarTag}</span>
         </div>
-        <div class="ex-sub"><span>${item.zh}</span></div>
+        <div class="ex-sub"><span>${item.subtitle}</span></div>
       `;
-      btn.onclick = () => selectExample(item);
+      btn.onclick = () => {
+        mode = 'sentences';
+        $('mode-sentences').classList.add('active');
+        $('mode-words').classList.remove('active');
+        selectExample(item);
+      };
       listEl.appendChild(btn);
     }
   }
@@ -242,24 +254,24 @@ function updateInspector(noteIdx) {
   const note = notes[inspectedNoteIdx];
   const lexMap = new Map(score.lexicon.map((e) => [e.lex_id, e]));
   const ent = lexMap.get(note.lex_id);
-  const gloss = ent?.gloss ?? 'SIGN';
+  const gloss = ent?.gloss ?? 'CUSTOM';
   const prof = WORD_PROFILES[gloss === 'IX-2' ? 'YOU' : gloss];
 
   $('inspected-tag').textContent = notes.length > 1
-    ? `Word ${inspectedNoteIdx + 1}/${notes.length} · ${gloss}`
-    : `Single Sign · ${ent?.asl_lex_code ?? ''}`;
+    ? `Step ${inspectedNoteIdx + 1}/${notes.length} · ${gloss}`
+    : `Single Sign · ${ent?.asl_lex_code ?? 'CUSTOM'}`;
 
   if (mode === 'words') {
     $('ins-title').textContent = `${activeItem.gloss} — ${activeItem.english}`;
-    $('ins-zh').textContent = activeItem.zh;
+    $('ins-sub').textContent = activeItem.subtitle;
     $('ins-choreo').textContent = activeItem.choreography;
     $('ins-insight').innerHTML = `<b>Why these bytes?</b> ${activeItem.insight}`;
   } else {
     $('ins-title').textContent = activeItem.english;
-    $('ins-zh').textContent = activeItem.zh;
+    $('ins-sub').textContent = activeItem.subtitle;
     const wordNote = prof ? `\n\n[Inspecting ${gloss}]: ${prof.choreography}` : '';
     $('ins-choreo').textContent = activeItem.choreography + wordNote;
-    $('ins-insight').innerHTML = `<b>ASL Sentence Grammar:</b> ${activeItem.insight}`;
+    $('ins-insight').innerHTML = `<b>ASL Sequence Grammar:</b> ${activeItem.insight}`;
   }
 
   $('ins-hex').textContent = formatNoteHex(note);
@@ -281,8 +293,13 @@ function updateInspector(noteIdx) {
   $('anat-movement').textContent = MOVEMENT_LABELS[note.movement_type] ?? `Move ${note.movement_type}`;
   $('anat-movement-code').textContent = `movement_type = ${note.movement_type}`;
 
-  $('anat-dynamics').textContent = note.velocity >= 85 ? 'Crisp / Emphatic Stroke' : note.velocity <= 68 ? 'Soft / Gentle Stroke' : 'Natural Conversational';
-  $('anat-dynamics-code').textContent = `vel=${note.velocity} · atk=${note.attack_pct}% · hold=${note.hold_pct}%`;
+  const midTick = note.tick_on + note.duration * 0.45;
+  const noteCC71 = Math.round(sampleCC(score, 71, midTick, 64));
+  const noteCC74 = Math.round(sampleCC(score, 74, midTick, 64));
+  const arcDesc = noteCC74 >= 80 ? 'Convex Arc' : noteCC74 <= 48 ? 'Concave Scoop' : 'Linear';
+  const tensDesc = noteCC71 >= 88 ? 'Crisp Tension' : noteCC71 <= 46 ? 'Fluid Rubato' : 'Conversational';
+  $('anat-dynamics').textContent = `${tensDesc} · ${arcDesc}`;
+  $('anat-dynamics-code').textContent = `vel=${note.velocity} · CC71=${noteCC71} · CC74=${noteCC74}`;
 
   const nmf = describeNMF(score, note);
   $('anat-nmf').textContent = nmf.label;
@@ -295,7 +312,7 @@ function renderTokenBar() {
   const bar = $('token-bar');
   const score = activeItem.score;
   const lexMap = new Map(score.lexicon.map((e) => [e.lex_id, e]));
-  bar.innerHTML = `<span class="lbl">${score.notes.length > 1 ? 'Click word to inspect / jump:' : 'Active SignNote:'}</span>`;
+  bar.innerHTML = `<span class="lbl">${score.notes.length > 1 ? 'Click step to inspect / jump:' : 'Active SignNote:'}</span>`;
 
   score.notes.forEach((n, idx) => {
     if (idx > 0) {
@@ -304,7 +321,7 @@ function renderTokenBar() {
       arr.textContent = '→';
       bar.appendChild(arr);
     }
-    const gloss = lexMap.get(n.lex_id)?.gloss ?? `N${idx}`;
+    const gloss = lexMap.get(n.lex_id)?.gloss ?? `Step ${idx + 1}`;
     const btn = document.createElement('button');
     btn.className = 'tok-btn' + (idx === inspectedNoteIdx ? ' inspected' : '');
     btn.dataset.idx = String(idx);
@@ -340,28 +357,28 @@ async function selectExample(item) {
   $('ov-ratio').textContent = `MP4 ~${(estMp4Bytes / 1e6).toFixed(1)} MB → .smid ${item.byteLen} B (${ratio}×)`;
   $('stage-heading').textContent = mode === 'words'
     ? `Common Word · ${item.category}`
-    : `Worked Sentence · ${item.grammarTag}`;
+    : mode === 'custom'
+      ? `Custom Sequence · ${item.glossTitle}`
+      : `Worked Sentence · ${item.grammarTag}`;
 
   const gen = ++bakeGen;
   phraseClip = null;
   $('status').textContent = '';
 
   const lexMap = new Map(score.lexicon.map((e) => [e.lex_id, e]));
-  const glosses = [...new Set(score.notes.map((n) => lexMap.get(n.lex_id)?.gloss).filter(Boolean))];
-  const loaded = await Promise.all(glosses.map(async (g) => [g, await getClipForGloss(g)]));
+  const notes = score.notes;
+  const loaded = await Promise.all(notes.map((n) => getClipForNote(n, lexMap.get(n.lex_id)?.gloss)));
   if (gen !== bakeGen) return;
-  const clipMap = new Map(loaded);
 
-  const sources = [...new Set(loaded.map(([, res]) => res?.source).filter(Boolean))];
+  const sources = [...new Set(loaded.map((res) => res?.source).filter(Boolean))];
   $('src-badge').textContent = sources.join(' + ');
 
-  const notes = score.notes;
   phraseSegments = notes.map((n, i) => {
-    const gloss = lexMap.get(n.lex_id)?.gloss ?? '—';
+    const gloss = lexMap.get(n.lex_id)?.gloss ?? 'CUSTOM';
     const prev = notes[i - 1], next = notes[i + 1];
     const gapBefore = prev ? n.tick_on - (prev.tick_on + prev.duration) : Infinity;
     const gapAfter = next ? next.tick_on - (n.tick_on + n.duration) : Infinity;
-    const res = clipMap.get(gloss);
+    const res = loaded[i];
     const isMocap = res?.source?.includes('mocap');
     return {
       clip: res?.clip ?? null,
@@ -380,6 +397,7 @@ async function selectExample(item) {
     ppqn: score.ppqn,
     sampleRate: 60,
     phaseFn: (note, p) => warpedPhase(note, p),
+    arcFn: (_, tick) => sampleCC(score, 74, tick, 64),
     name: `worked-${item.id}`,
   });
   if (avatar?.studio?.trailLine) avatar.studio.updateTrail(true);
@@ -405,7 +423,7 @@ function renderMiniRoll() {
 
   const lanes = [
     { y: 18, h: 36, label: 'CH0' },
-    { y: 56, h: 32, label: 'CC11' },
+    { y: 56, h: 32, label: 'CH2 CC' },
     { y: 90, h: 32, label: 'CH3 NMF' },
   ];
   for (const l of lanes) {
@@ -449,7 +467,8 @@ function renderMiniRoll() {
   const drawCurve = (cc, color, yBottom, chHeight) => {
     const pts = score.controls.filter((c) => c.cc_number === cc).sort((a, b) => a.tick - b.tick);
     if (pts.length < 2) return;
-    ctx.strokeStyle = nmfEnabled || cc === 11 ? color : '#3c4658';
+    const isCH2 = cc === 11 || cc === 71 || cc === 74;
+    ctx.strokeStyle = nmfEnabled || isCH2 ? color : '#3c4658';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     pts.forEach((c, i) => {
@@ -460,6 +479,8 @@ function renderMiniRoll() {
     ctx.stroke();
   };
   drawCurve(11, '#3fd0c9', 86, 28);
+  drawCurve(71, '#ffd166', 86, 28);
+  drawCurve(74, '#7be495', 86, 28);
   drawCurve(20, '#5ad1ff', 120, 28);
   drawCurve(21, '#b088ff', 120, 28);
   drawCurve(22, '#ff9d4c', 120, 28);
@@ -546,6 +567,8 @@ $('open-lab').onclick = () => {
     loc: String(note.major_location),
     move: String(note.movement_type),
     cc11: String(Math.round(sampleCC(score, 11, mid, 84))),
+    cc71: String(Math.round(sampleCC(score, 71, mid, 64))),
+    cc74: String(Math.round(sampleCC(score, 74, mid, 64))),
     cc20: String(Math.round(sampleCC(score, 20, mid, 64))),
     cc21: String(Math.round(sampleCC(score, 21, mid, 64))),
     cc22: String(Math.round(sampleCC(score, 22, mid, 64))),
@@ -572,11 +595,62 @@ $('dl-json').onclick = () => {
   URL.revokeObjectURL(a.href);
 };
 
+const seqInputEl = $('seq-input');
+const seqFeedbackEl = $('seq-feedback');
+const seqPresetsEl = $('seq-presets');
+
+async function runCustomSequence(text) {
+  if (!seqInputEl || !seqFeedbackEl) return;
+  try {
+    const compiled = compileSequenceText(text);
+    seqInputEl.classList.remove('invalid');
+    seqFeedbackEl.className = 'seq-feedback ok';
+    seqFeedbackEl.textContent = `Compiled ${compiled.steps.length} ${compiled.steps.length === 1 ? 'action' : 'actions'} (${compiled.glossTitle}) → ${compiled.byteLen} B .smid`;
+    mode = 'custom';
+    $('mode-words').classList.remove('active');
+    $('mode-sentences').classList.remove('active');
+    await selectExample(compiled);
+  } catch (err) {
+    seqInputEl.classList.add('invalid');
+    seqFeedbackEl.className = 'seq-feedback err';
+    seqFeedbackEl.textContent = err.message;
+  }
+}
+
+if (seqPresetsEl) {
+  for (const p of SEQUENCE_PRESETS) {
+    const chip = document.createElement('button');
+    chip.className = 'seq-chip';
+    chip.type = 'button';
+    chip.textContent = p.label;
+    chip.title = p.text;
+    chip.onclick = () => {
+      seqInputEl.value = p.text;
+      runCustomSequence(p.text);
+    };
+    seqPresetsEl.appendChild(chip);
+  }
+}
+if ($('seq-run')) {
+  $('seq-run').onclick = () => runCustomSequence(seqInputEl.value);
+}
+if (seqInputEl) {
+  seqInputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      runCustomSequence(seqInputEl.value);
+    }
+  });
+}
+
 async function boot() {
   avatar = await createAvatar($('stage'), 0xff9d4c, 'load', { showTrail: true });
 
   const params = new URLSearchParams(location.search);
-  if (params.get('mode') === 'sentences') {
+  if (params.has('seq')) {
+    seqInputEl.value = params.get('seq');
+    await runCustomSequence(params.get('seq'));
+  } else if (params.get('mode') === 'sentences') {
     mode = 'sentences';
     $('mode-sentences').classList.add('active');
     $('mode-words').classList.remove('active');
@@ -602,6 +676,7 @@ async function boot() {
     }
 
     const cc11 = sampleCC(score, 11, currentTick);
+    const cc71 = nmfEnabled ? sampleCC(score, 71, currentTick, 64) : 64;
     const expression = nmfEnabled
       ? {
           browRaise: Math.max(0, (sampleCC(score, 20, currentTick) - 64) / 63),
@@ -614,9 +689,9 @@ async function boot() {
     const activeSeg = phraseSegments.find((s) => currentTick >= s.startTick && currentTick <= s.endTick) ?? null;
     const strokeInfo = coreStrokeState(activeSeg, currentTick, (n, p) => warpedPhase(n, p));
     if (phraseClip) {
-      avatar.setPose(phraseClip, currentTick / score.ppqn, expression, now / 1000, cc11, activeItem.id, null, strokeInfo);
+      avatar.setPose(phraseClip, currentTick / score.ppqn, expression, now / 1000, cc11, activeItem.id, null, strokeInfo, cc71);
     } else {
-      avatar.setPose(null, 0, expression, now / 1000, cc11, null, null, { active: false });
+      avatar.setPose(null, 0, expression, now / 1000, cc11, null, null, { active: false }, cc71);
     }
 
     // Highlight active word in token strip & overlay
@@ -627,11 +702,11 @@ async function boot() {
 
     if (mode === 'words') {
       $('ov-gloss').textContent = activeItem.gloss;
-      $('ov-meaning').textContent = `${activeItem.english} · ${activeItem.zh}`;
+      $('ov-meaning').textContent = `${activeItem.english} · ${activeItem.subtitle}`;
     } else {
       const seg = phraseSegments[activeIdx >= 0 ? activeIdx : 0];
       $('ov-gloss').textContent = seg ? seg.gloss : '—';
-      $('ov-meaning').textContent = `${activeItem.english} (${activeItem.zh})`;
+      $('ov-meaning').textContent = `${activeItem.english} · ${activeItem.subtitle}`;
     }
 
     $('scrub').value = String(Math.round((currentTick / totalTicks) * 1000));
@@ -640,7 +715,7 @@ async function boot() {
 
     requestAnimationFrame(frame);
   }
-  window.__signmidi_examples = { avatar, WORKED_WORDS, WORKED_SENTENCES, selectExample };
+  window.__signmidi_examples = { avatar, WORKED_WORDS, WORKED_SENTENCES, selectExample, runCustomSequence };
   requestAnimationFrame(frame);
 }
 
