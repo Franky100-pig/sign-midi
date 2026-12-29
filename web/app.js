@@ -352,8 +352,7 @@ function runStudioSequence(text) {
     seqInputEl.classList.remove('invalid');
     seqFeedbackEl.className = 'seq-msg ok';
     seqFeedbackEl.textContent = `Compiled ${compiled.steps.length} ${compiled.steps.length === 1 ? 'action' : 'actions'} (${compiled.glossTitle}) → ${compiled.byteLen} B .smid`;
-    playbackRate = 0.85;
-    if ($('rate')) $('rate').value = '0.85';
+    if (!userLockedSpeed) setPlaybackRate(0.75, false);
     setScore(compiled.score, compiled.byteLen);
     playing = true;
     $('play').textContent = 'Pause';
@@ -401,6 +400,21 @@ async function boot() {
     createAvatar($('stage-b'), 0xff9d4c, 'load-b'),
   ]);
   const params = new URLSearchParams(location.search);
+  if (params.has('speed')) {
+    setPlaybackRate(parseFloat(params.get('speed')), true);
+  } else {
+    try {
+      const savedSpeed = parseFloat(sessionStorage.getItem('signmidi_playback_rate'));
+      if (Number.isFinite(savedSpeed)) {
+        userLockedSpeed = true;
+        setPlaybackRate(savedSpeed, false);
+      } else {
+        setPlaybackRate(0.65, false);
+      }
+    } catch {
+      setPlaybackRate(0.65, false);
+    }
+  }
   let loadedFromTransfer = false;
   if (params.get('from') === 'examples') {
     try {
@@ -408,8 +422,7 @@ async function boot() {
       if (rawTransfer) {
         const parsedTransfer = JSON.parse(rawTransfer);
         if (parsedTransfer?.score) {
-          playbackRate = 0.85;
-          if ($('rate')) $('rate').value = '0.85';
+          if (!userLockedSpeed) setPlaybackRate(0.75, false);
           setScore(parsedTransfer.score, parsedTransfer.byteLen ?? null);
           await rebuildPhrase();
           loadedFromTransfer = true;
