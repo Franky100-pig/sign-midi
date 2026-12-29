@@ -66,7 +66,15 @@
     .tok-btn.inspected { box-shadow: 0 0 0 2px rgba(76, 154, 255, .65); }
     .tok-arrow { color: var(--muted); font-size: 12px; }
 
-    .transport { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-top: 1px solid var(--border); }
+    .transport { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; padding: 10px 14px; border-top: 1px solid var(--border); }
+    .speed-ctrl { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 3px 7px; border-radius: 8px; background: #10151e; border: 1px solid var(--border); }
+    .speed-lbl { font-size: 11px; color: var(--muted); font-weight: 600; margin-right: 2px; }
+    .speed-pill { padding: 3px 7px; border-radius: 5px; font: 600 11px ui-monospace, monospace; background: var(--panel-2); color: var(--muted); border: 1px solid transparent; cursor: pointer; }
+    .speed-pill:hover { color: var(--text); border-color: var(--blue); }
+    .speed-pill.active { background: rgba(63, 208, 201, .18); color: var(--teal); border-color: var(--teal); }
+    #rate { width: 76px; accent-color: var(--teal); cursor: pointer; }
+    .speed-val { font: 700 11.5px ui-monospace, monospace; color: var(--teal); min-width: 38px; text-align: right; }
+    .step-btn { padding: 5px 8px; font: 600 11.5px ui-monospace, monospace; }
     button { appearance: none; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); border-radius: 7px; padding: 6px 11px; font-size: 12px; cursor: pointer; transition: border-color .15s; }
     button:hover { border-color: var(--blue); }
     button.primary { background: var(--blue); border-color: var(--blue); color: #08111f; font-weight: 600; }
@@ -189,16 +197,22 @@
       <div class="token-bar" id="token-bar"></div>
 
       <div class="transport">
-        <button id="play" class="primary">Pause</button>
-        <button id="replay">Replay</button>
-        <select id="rate" title="Playback speed">
-          <option value="0.5">0.5× Slow-Mo</option>
-          <option value="0.85" selected>0.85× Calm (Default)</option>
-          <option value="1">1× Standard</option>
-          <option value="1.25">1.25× Brisk</option>
-        </select>
+        <button id="play" class="primary" title="Play / Pause (Space)">Pause</button>
+        <button id="replay" title="Replay from start">Replay</button>
+        <button id="step-back" class="step-btn" title="Step back 80ms (Left Arrow)">‹</button>
+        <button id="step-fwd" class="step-btn" title="Step forward 80ms (Right Arrow)">›</button>
+        <div class="speed-ctrl" role="group" aria-label="Playback speed">
+          <span class="speed-lbl">Speed:</span>
+          <button type="button" class="speed-pill" data-speed="0.25" title="0.25× Study finger detail">0.25×</button>
+          <button type="button" class="speed-pill" data-speed="0.5" title="0.5× Slow motion">0.5×</button>
+          <button type="button" class="speed-pill active" data-speed="0.75" title="0.75× Calm learning speed">0.75×</button>
+          <button type="button" class="speed-pill" data-speed="1" title="1.0× Standard speed">1×</button>
+          <button type="button" class="speed-pill" data-speed="1.25" title="1.25× Brisk">1.25×</button>
+          <input id="rate" type="range" min="0.20" max="1.50" step="0.05" value="0.75" aria-label="Fine playback speed" title="Fine speed slider (0.20× – 1.50×, or press [ / ])" />
+          <span class="speed-val" id="rate-val">0.75×</span>
+        </div>
         <button id="toggle-nmf" class="accent" title="Toggle CH3 facial grammar (brows &amp; headshake) on/off">CH3 Facial NMF: ON</button>
-        <input id="scrub" type="range" min="0" max="1000" value="0" />
+        <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Timeline scrubber" />
         <span id="clock">0.00 / 1.20 s</span>
       </div>
 

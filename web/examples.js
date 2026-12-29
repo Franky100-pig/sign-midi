@@ -505,6 +505,34 @@ $('mode-sentences').onclick = () => {
   selectExample(WORKED_SENTENCES[0]);
 };
 
+function formatSpeed(v) {
+  return `${v.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')}×`;
+}
+
+function setPlaybackRate(next, persist = true) {
+  const clamped = Math.max(0.20, Math.min(1.50, Math.round(Number(next) * 20) / 20 || 0.75));
+  playbackRate = clamped;
+  if ($('rate')) $('rate').value = String(clamped);
+  if ($('rate-val')) $('rate-val').textContent = formatSpeed(clamped);
+  document.querySelectorAll('.speed-pill[data-speed]').forEach((btn) => {
+    btn.classList.toggle('active', Math.abs(Number(btn.dataset.speed) - clamped) < 0.026);
+  });
+  if (persist) {
+    try { sessionStorage.setItem('signmidi_playback_rate', String(clamped)); } catch {}
+  }
+}
+
+function stepBySeconds(deltaSec) {
+  const score = activeItem?.score;
+  if (!score) return;
+  playing = false;
+  $('play').textContent = 'Play';
+  const deltaTicks = deltaSec * score.ppqn;
+  currentTick = (currentTick + deltaTicks + totalTicks) % totalTicks;
+  if (avatar?.studio?.trailLine && Math.abs(deltaSec) > 0.2) avatar.studio.updateTrail(true);
+  renderMiniRoll();
+}
+
 $('play').onclick = () => {
   playing = !playing;
   $('play').textContent = playing ? 'Pause' : 'Play';
@@ -515,7 +543,36 @@ $('replay').onclick = () => {
   $('play').textContent = 'Pause';
   if (avatar?.studio?.trailLine) avatar.studio.updateTrail(true);
 };
-$('rate').onchange = (e) => { playbackRate = parseFloat(e.target.value); };
+if ($('step-back')) $('step-back').onclick = () => stepBySeconds(-0.08);
+if ($('step-fwd')) $('step-fwd').onclick = () => stepBySeconds(0.08);
+if ($('rate')) {
+  $('rate').oninput = (e) => setPlaybackRate(parseFloat(e.target.value), true);
+  $('rate').onchange = (e) => setPlaybackRate(parseFloat(e.target.value), true);
+}
+document.querySelectorAll('.speed-pill[data-speed]').forEach((btn) => {
+  btn.onclick = () => setPlaybackRate(parseFloat(btn.dataset.speed), true);
+});
+window.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (e.code === 'Space') {
+    e.preventDefault();
+    $('play').click();
+  } else if (e.key === '[') {
+    e.preventDefault();
+    setPlaybackRate(playbackRate - 0.10, true);
+  } else if (e.key === ']') {
+    e.preventDefault();
+    setPlaybackRate(playbackRate + 0.10, true);
+  } else if (e.key === 'ArrowLeft') {
+    e.preventDefault();
+    stepBySeconds(-0.08);
+  } else if (e.key === 'ArrowRight') {
+    e.preventDefault();
+    stepBySeconds(0.08);
+  }
+});
 $('toggle-nmf').onclick = () => {
   nmfEnabled = !nmfEnabled;
   $('toggle-nmf').textContent = nmfEnabled ? 'CH3 Facial NMF: ON' : 'CH3 Facial NMF: FLAT';
@@ -549,7 +606,7 @@ $('open-studio').onclick = () => {
       byteLen: activeItem.byteLen,
     }));
   } catch {}
-  location.href = `./index.html?from=examples&id=${encodeURIComponent(activeItem.id)}`;
+  location.href = `./index.html?from=examples&id=${encodeURIComponent(activeItem.id)}&speed=${encodeURIComponent(playbackRate)}`;
 };
 
 $('open-lab').onclick = () => {
@@ -561,6 +618,7 @@ $('open-lab').onclick = () => {
   const q = new URLSearchParams({
     from: 'examples',
     label: gloss,
+    speed: String(playbackRate),
     mask: String(note.selected_fingers),
     flex: String(note.flexion),
     type: String(note.sign_type),
@@ -647,6 +705,16 @@ async function boot() {
   avatar = await createAvatar($('stage'), 0xff9d4c, 'load', { showTrail: true });
 
   const params = new URLSearchParams(location.search);
+  if (params.has('speed')) {
+    setPlaybackRate(parseFloat(params.get('speed')), true);
+  } else {
+    try {
+      const savedSpeed = parseFloat(sessionStorage.getItem('signmidi_playback_rate'));
+      setPlaybackRate(Number.isFinite(savedSpeed) ? savedSpeed : 0.75, false);
+    } catch {
+      setPlaybackRate(0.75, false);
+    }
+  }
   if (params.has('seq')) {
     seqInputEl.value = params.get('seq');
     await runCustomSequence(params.get('seq'));
