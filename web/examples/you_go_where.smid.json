@@ -31,9 +31,9 @@
       "major_location": 4,
       "minor_location": 4,
       "movement_type": 1,
-      "velocity": 68,
-      "attack_pct": 34,
-      "hold_pct": 40
+      "velocity": 31,
+      "attack_pct": 42,
+      "hold_pct": 0
     },
     {
       "tick_on": 360,
@@ -46,9 +46,9 @@
       "major_location": 4,
       "minor_location": 4,
       "movement_type": 2,
-      "velocity": 86,
-      "attack_pct": 42,
-      "hold_pct": 30
+      "velocity": 52,
+      "attack_pct": 27,
+      "hold_pct": 15
     },
     {
       "tick_on": 760,
@@ -61,16 +61,16 @@
       "major_location": 4,
       "minor_location": 4,
       "movement_type": 4,
-      "velocity": 78,
-      "attack_pct": 29,
-      "hold_pct": 40
+      "velocity": 44,
+      "attack_pct": 36,
+      "hold_pct": 35
     }
   ],
   "controls": [
     {
       "tick": 0,
       "cc_number": 11,
-      "value": 13
+      "value": 112
     },
     {
       "tick": 0,
@@ -78,59 +78,124 @@
       "value": 64
     },
     {
-      "tick": 5,
-      "cc_number": 11,
-      "value": 6
+      "tick": 0,
+      "cc_number": 71,
+      "value": 53
     },
     {
-      "tick": 33,
+      "tick": 0,
+      "cc_number": 74,
+      "value": 65
+    },
+    {
+      "tick": 9,
+      "cc_number": 71,
+      "value": 64
+    },
+    {
+      "tick": 11,
       "cc_number": 11,
-      "value": 24
+      "value": 58
+    },
+    {
+      "tick": 38,
+      "cc_number": 11,
+      "value": 87
+    },
+    {
+      "tick": 38,
+      "cc_number": 71,
+      "value": 26
     },
     {
       "tick": 60,
       "cc_number": 11,
-      "value": 97
+      "value": 83
+    },
+    {
+      "tick": 66,
+      "cc_number": 71,
+      "value": 35
+    },
+    {
+      "tick": 81,
+      "cc_number": 11,
+      "value": 121
+    },
+    {
+      "tick": 104,
+      "cc_number": 71,
+      "value": 22
     },
     {
       "tick": 108,
       "cc_number": 11,
+      "value": 97
+    },
+    {
+      "tick": 141,
+      "cc_number": 11,
       "value": 127
     },
     {
-      "tick": 206,
+      "tick": 179,
       "cc_number": 11,
-      "value": 14
+      "value": 81
+    },
+    {
+      "tick": 198,
+      "cc_number": 71,
+      "value": 39
+    },
+    {
+      "tick": 201,
+      "cc_number": 11,
+      "value": 79
+    },
+    {
+      "tick": 217,
+      "cc_number": 11,
+      "value": 57
     },
     {
       "tick": 239,
       "cc_number": 11,
-      "value": 18
+      "value": 68
     },
     {
-      "tick": 255,
-      "cc_number": 11,
-      "value": 0
+      "tick": 264,
+      "cc_number": 71,
+      "value": 24
     },
     {
-      "tick": 271,
+      "tick": 266,
       "cc_number": 11,
-      "value": 9
+      "value": 37
     },
     {
-      "tick": 287,
-      "cc_number": 11,
-      "value": 0
+      "tick": 301,
+      "cc_number": 71,
+      "value": 76
     },
     {
-      "tick": 309,
+      "tick": 304,
       "cc_number": 11,
-      "value": 2
+      "value": 43
     },
     {
       "tick": 320,
       "cc_number": 11,
-      "value": 13
+      "value": 102
+    },
+    {
+      "tick": 320,
+      "cc_number": 71,
+      "value": 50
+    },
+    {
+      "tick": 320,
+      "cc_number": 74,
+      "value": 67
     },
     {
       "tick": 340,
@@ -140,62 +205,117 @@
     {
       "tick": 360,
       "cc_number": 11,
-      "value": 10
+      "value": 75
     },
     {
-      "tick": 366,
+      "tick": 360,
+      "cc_number": 71,
+      "value": 16
+    },
+    {
+      "tick": 360,
+      "cc_number": 74,
+      "value": 64
+    },
+    {
+      "tick": 372,
       "cc_number": 11,
-      "value": 1
+      "value": 59
     },
     {
-      "tick": 384,
-      "cc_number": 11,
-      "value": 13
+      "tick": 385,
+      "cc_number": 71,
+      "value": 52
     },
     {
-      "tick": 409,
-      "cc_number": 11,
-      "value": 6
+      "tick": 447,
+      "cc_number": 71,
+      "value": 53
     },
     {
-      "tick": 513,
+      "tick": 458,
       "cc_number": 11,
       "value": 127
     },
     {
+      "tick": 494,
+      "cc_number": 74,
+      "value": 101
+    },
+    {
+      "tick": 509,
+      "cc_number": 71,
+      "value": 24
+    },
+    {
+      "tick": 513,
+      "cc_number": 11,
+      "value": 104
+    },
+    {
+      "tick": 549,
+      "cc_number": 11,
+      "value": 106
+    },
+    {
+      "tick": 559,
+      "cc_number": 71,
+      "value": 51
+    },
+    {
+      "tick": 596,
+      "cc_number": 71,
+      "value": 38
+    },
+    {
       "tick": 622,
-      "cc_number": 11,
-      "value": 16
+      "cc_number": 74,
+      "value": 71
     },
     {
-      "tick": 635,
-      "cc_number": 11,
-      "value": 20
+      "tick": 633,
+      "cc_number": 71,
+      "value": 54
     },
     {
-      "tick": 653,
+      "tick": 659,
       "cc_number": 11,
-      "value": 7
+      "value": 22
     },
     {
-      "tick": 665,
-      "cc_number": 11,
-      "value": 14
+      "tick": 670,
+      "cc_number": 71,
+      "value": 39
     },
     {
-      "tick": 689,
+      "tick": 696,
       "cc_number": 11,
-      "value": 0
+      "value": 18
+    },
+    {
+      "tick": 708,
+      "cc_number": 71,
+      "value": 83
     },
     {
       "tick": 720,
       "cc_number": 11,
-      "value": 8
+      "value": 49
+    },
+    {
+      "tick": 720,
+      "cc_number": 71,
+      "value": 57
+    },
+    {
+      "tick": 720,
+      "cc_number": 74,
+      "value": 64
     },
     {
       "tick": 760,
       "cc_number": 11,
-      "value": 9
+      "value": 58
     },
     {
       "tick": 760,
@@ -203,49 +323,104 @@
       "value": 118
     },
     {
-      "tick": 852,
+      "tick": 760,
+      "cc_number": 71,
+      "value": 65
+    },
+    {
+      "tick": 760,
+      "cc_number": 74,
+      "value": 60
+    },
+    {
+      "tick": 770,
+      "cc_number": 71,
+      "value": 77
+    },
+    {
+      "tick": 776,
+      "cc_number": 11,
+      "value": 22
+    },
+    {
+      "tick": 799,
+      "cc_number": 71,
+      "value": 49
+    },
+    {
+      "tick": 818,
+      "cc_number": 71,
+      "value": 66
+    },
+    {
+      "tick": 820,
+      "cc_number": 11,
+      "value": 36
+    },
+    {
+      "tick": 874,
       "cc_number": 11,
       "value": 127
     },
     {
-      "tick": 868,
-      "cc_number": 11,
-      "value": 103
+      "tick": 876,
+      "cc_number": 71,
+      "value": 42
     },
     {
-      "tick": 890,
-      "cc_number": 11,
-      "value": 102
+      "tick": 944,
+      "cc_number": 71,
+      "value": 64
     },
     {
-      "tick": 955,
+      "tick": 961,
+      "cc_number": 11,
+      "value": 18
+    },
+    {
+      "tick": 1002,
+      "cc_number": 71,
+      "value": 22
+    },
+    {
+      "tick": 1032,
+      "cc_number": 71,
+      "value": 30
+    },
+    {
+      "tick": 1047,
+      "cc_number": 74,
+      "value": 68
+    },
+    {
+      "tick": 1061,
+      "cc_number": 71,
+      "value": 79
+    },
+    {
+      "tick": 1064,
       "cc_number": 11,
       "value": 23
     },
     {
-      "tick": 1020,
-      "cc_number": 11,
-      "value": 2
-    },
-    {
-      "tick": 1037,
-      "cc_number": 11,
-      "value": 11
-    },
-    {
-      "tick": 1069,
-      "cc_number": 11,
-      "value": 0
-    },
-    {
       "tick": 1080,
       "cc_number": 11,
-      "value": 10
+      "value": 58
     },
     {
       "tick": 1080,
       "cc_number": 21,
       "value": 68
+    },
+    {
+      "tick": 1080,
+      "cc_number": 71,
+      "value": 52
+    },
+    {
+      "tick": 1080,
+      "cc_number": 74,
+      "value": 61
     }
   ]
 }
