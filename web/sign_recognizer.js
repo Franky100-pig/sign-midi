@@ -433,7 +433,8 @@ export class SignStreamRecognizer {
   _commitBuffer(nowT, deduplicateHold) {
     const prevGloss = this.tokens.length ? this.tokens[this.tokens.length - 1].gloss : null;
     const pred = classifySignWindow(this.activeBuffer, { zScale: this.zScale, prevGloss });
-    if (deduplicateHold && prevGloss === pred.gloss && nowT - this.lastEmitTime < 1.8) {
+    const isLiveStream = this.mode === 'webcam' || this.mode === 'video';
+    if (prevGloss === pred.gloss && (deduplicateHold ? nowT - this.lastEmitTime < 1.8 : (isLiveStream && nowT - this.lastEmitTime < 1.05))) {
       this.activeBuffer = [];
       return;
     }

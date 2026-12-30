@@ -14,7 +14,7 @@ export const EVERYDAY_ENGLISH_SAMPLES = Object.freeze([
   { label: 'Do you need help?', text: 'Do you need help?' },
   { label: "I don't understand", text: "I'm sorry, I don't understand." },
   { label: 'My name is Franky', text: 'My name is Franky. What is your name?' },
-  { label: 'Are you hungry or tired?', text: 'Are you tired today?' },
+  { label: 'Are you hungry or tired?', text: 'Are you hungry or tired?' },
   { label: 'Who is your teacher?', text: 'Who is your teacher?' },
 ]);
 
@@ -22,6 +22,7 @@ export const EVERYDAY_ENGLISH_SAMPLES = Object.freeze([
 const PHRASE_REWRITES = [
   { re: /\bnice\s+to\s+meet\s+you\b/gi, replacement: 'nice meet you', note: 'Idiom: "nice to meet you" → NICE MEET YOU' },
   { re: /\bpleased\s+to\s+meet\s+you\b/gi, replacement: 'happy meet you', note: 'Idiom: "pleased to meet you" → HAPPY MEET YOU' },
+  { re: /\bwhat\s+time\s+is\s+it\b/gi, replacement: 'what time', forceQuestion: 'wh', note: 'Time idiom: "what time is it" → TIME WHAT?' },
   { re: /\bthank\s+you\s+(?:so|very)\s+much\b/gi, replacement: 'thank_you very', note: 'Phrase: "thank you very much" → THANK_YOU [emphasis]' },
   { re: /\bthanks\s+(?:so\s+much|a\s+lot)\b/gi, replacement: 'thank_you very', note: 'Phrase: "thanks a lot" → THANK_YOU [emphasis]' },
   { re: /\bthank\s+you\b/gi, replacement: 'thank_you', note: 'Compound sign: "thank you" → single sign THANK_YOU' },
@@ -93,6 +94,7 @@ const CONTRACTIONS = [
 
 const IRREGULAR_LEMMAS = {
   went: 'go', gone: 'go', going: 'go', goes: 'go',
+  stayed: 'stay', staying: 'stay', stays: 'stay',
   left: 'leave', leaving: 'leave', leaves: 'leave',
   called: 'call', calling: 'call', calls: 'call',
   remembered: 'remember', remembering: 'remember', remembers: 'remember',
@@ -109,7 +111,7 @@ const IRREGULAR_LEMMAS = {
   spoke: 'speak', spoken: 'speak', speaking: 'speak', speaks: 'speak',
   said: 'say', saying: 'say', says: 'say',
   talked: 'talk', talking: 'talk', talks: 'talk',
-  told: 'tell', telling: 'tell',
+  told: 'tell', telling: 'tell', tells: 'tell',
   had: 'have', has: 'have', having: 'have',
   did: 'do', does: 'do', doing: 'do', done: 'finish',
   finished: 'finish', finishing: 'finish', finishes: 'finish',
@@ -133,6 +135,7 @@ const IRREGULAR_LEMMAS = {
   children: 'child', kids: 'child', people: 'yall',
   men: 'man', women: 'woman', parents: 'family',
   friends: 'friend', books: 'book', teachers: 'teacher', students: 'student',
+  apples: 'apple',
   days: 'day', nights: 'night', mornings: 'morning', hours: 'time',
   numbers: {
     '1': 'one', '2': 'two', '3': 'three', '4': 'four', '5': 'five',
@@ -143,8 +146,9 @@ const SYNONYM_TO_LEXICON = {
   hi: 'HELLO',
   hey: 'HELLO',
   greetings: 'HELLO',
-  goodbye: 'HELLO',
-  bye: 'HELLO',
+  goodbye: 'GOODBYE',
+  bye: 'GOODBYE',
+  farewell: 'GOODBYE',
   thank_you: 'THANK_YOU',
   thank: 'THANK_YOU',
   thanks: 'THANK_YOU',
@@ -162,11 +166,21 @@ const SYNONYM_TO_LEXICON = {
   wrong: 'BAD',
   terrible: 'BAD',
   awful: 'BAD',
-  sad: 'BAD',
-  angry: 'BAD',
-  upset: 'BAD',
-  hungry: 'EAT',
-  thirsty: 'WATER',
+  sad: 'SAD',
+  unhappy: 'SAD',
+  upset: 'SAD',
+  angry: 'ANGRY',
+  mad: 'ANGRY',
+  furious: 'ANGRY',
+  hungry: 'HUNGRY',
+  starving: 'HUNGRY',
+  thirsty: 'THIRSTY',
+  parched: 'THIRSTY',
+  food: 'FOOD',
+  meal: 'FOOD',
+  lunch: 'FOOD',
+  dinner: 'FOOD',
+  breakfast: 'FOOD',
   beverage: 'DRINK',
   tea: 'DRINK',
   milk: 'DRINK',
@@ -189,6 +203,8 @@ const SYNONYM_TO_LEXICON = {
   halt: 'STOP',
   pause: 'WAIT',
   hold: 'WAIT',
+  stay: 'STAY',
+  remain: 'STAY',
   repeat: 'AGAIN',
   retry: 'AGAIN',
   complete: 'FINISH',
@@ -196,6 +212,8 @@ const SYNONYM_TO_LEXICON = {
   done: 'FINISH',
   instructor: 'TEACHER',
   professor: 'TEACHER',
+  teach: 'TEACH',
+  study: 'STUDY',
   pupil: 'STUDENT',
   learner: 'STUDENT',
   mom: 'MOTHER',
@@ -222,11 +240,11 @@ const SYNONYM_TO_LEXICON = {
   look: 'SEE',
   watch: 'SEE',
   view: 'SEE',
-  chat: 'HEARING',
-  speak: 'HEARING',
-  talk: 'HEARING',
-  say: 'HEARING',
-  tell: 'HEARING',
+  chat: 'SPEAK',
+  speak: 'SPEAK',
+  talk: 'SPEAK',
+  say: 'SAY',
+  tell: 'SAY',
   asl: 'SIGN',
   everyone: 'YALL',
   everybody: 'YALL',
@@ -272,7 +290,7 @@ const CALM_ADVERBS = new Set(['slowly', 'gently', 'calmly', 'quietly', 'softly']
 const FILLER_INTERJECTIONS = new Set(['um', 'uh', 'er', 'well_uh']);
 
 const COMMON_VERBS = new Set([
-  'go', 'come', 'eat', 'drink', 'see', 'know', 'think', 'buy', 'teach', 'write', 'read',
+  'go', 'stay', 'come', 'eat', 'drink', 'see', 'know', 'think', 'buy', 'teach', 'write', 'read',
   'speak', 'say', 'talk', 'tell', 'have', 'finish', 'fall', 'meet', 'understand', 'wait',
   'work', 'learn', 'study', 'live', 'help', 'want', 'need', 'like', 'love', 'stop', 'sign',
   'call', 'visit', 'open', 'prepare', 'arrive', 'leave', 'deposit', 'remember',
@@ -320,7 +338,7 @@ function resolveGlossAndSource(lemma, originalWord, isProperName) {
   }
   const syn = SYNONYM_TO_LEXICON[lemma];
   if (syn) {
-    const isMocap = ['HELLO', 'YOU', 'WHERE', 'APPLE', 'GO'].includes(syn);
+    const isMocap = ['HELLO', 'YOU', 'WHERE', 'APPLE'].includes(syn);
     return { gloss: syn, display: syn, sourceType: isMocap ? 'mocap' : 'lexicon' };
   }
   const up = lemma.toUpperCase();
@@ -329,7 +347,7 @@ function resolveGlossAndSource(lemma, originalWord, isProperName) {
     return { gloss: target, display: target, sourceType: 'lexicon' };
   }
   if (EXTENDED_SIGNABLE_SET.has(up)) {
-    const isMocap = ['HELLO', 'YOU', 'WHERE', 'APPLE', 'GO'].includes(up);
+    const isMocap = ['HELLO', 'YOU', 'WHERE', 'APPLE'].includes(up);
     return { gloss: up, display: up, sourceType: isMocap ? 'mocap' : 'lexicon' };
   }
   const baseSpell = isProperName ? originalWord : lemma;
@@ -468,6 +486,18 @@ function translateSingleClause(rawClause, clauseIdx) {
     if (FILLER_INTERJECTIONS.has(it.lower)) {
       droppedWords.push(it.raw);
       continue;
+    }
+
+    // Omit pleonastic / dummy "it" in time, weather, and copular state clauses ("What time is it?", "It is late")
+    if (it.lower === 'it') {
+      const clauseHasTime = items.some((x) => TIME_WORDS.has(x.lemma) || x.lemma === 'time');
+      const isDummySubject = i === 0 && next && (PRESENT_BE.has(next.lower) || PAST_BE.has(next.lower));
+      const isInvertedDummy = prev && (PRESENT_BE.has(prev.lower) || PAST_BE.has(prev.lower));
+      if (clauseHasTime || isDummySubject || isInvertedDummy) {
+        droppedWords.push(it.raw);
+        appliedRules.push('omit-pleonastic-it');
+        continue;
+      }
     }
 
     // 1. Article omission (a / an / the)
@@ -626,15 +656,11 @@ function translateSingleClause(rawClause, clauseIdx) {
       appliedRules.push(`guard:wh-subject-in-situ(${ordered[0].lower.toUpperCase()})`);
       eduNotes.push(`Kept ${ordered[0].lower.toUpperCase()} at the start because it is the subject doing the action, while furrowing the eyebrows.`);
     } else if (verbCount <= 1 || forcedQuestionMode === 'wh') {
-      let whSpan = 1;
-      if ((ordered[0].lower === 'which' || ordered[0].lower === 'what') && ordered.length >= 3 && !['you', 'me', 'i', 'we', 'they', 'he', 'she', 'your', 'my'].includes(ordered[1].lower) && !COMMON_VERBS.has(ordered[1].lemma) && !TIME_WORDS.has(ordered[1].lemma)) {
-        whSpan = 2;
-      }
-      const whBlock = ordered.slice(0, whSpan);
-      const remainder = ordered.slice(whSpan);
+      const whBlock = ordered.slice(0, 1);
+      const remainder = ordered.slice(1);
       if (remainder.length > 0) {
         ordered = [...remainder, ...whBlock];
-        const movedLabel = whBlock.map((w) => w.lower.toUpperCase()).join(' ');
+        const movedLabel = whBlock[0].lower.toUpperCase();
         appliedRules.push(`wh-final(${movedLabel}) + CC21_BROW_FURROW`);
         eduNotes.push(`Moved question word ${movedLabel} to the end of the sentence and furrowed the eyebrows.`);
       }
@@ -663,6 +689,11 @@ function translateSingleClause(rawClause, clauseIdx) {
       appliedRules.push(`temporal-frame-first(${timeTokens.map((t) => t.lemma.toUpperCase()).join(' ')})`);
       eduNotes.push(`Moved time word ${timeTokens.map((t) => t.lemma.toUpperCase()).join(' ')} to the start so the time frame is established first.`);
     }
+    // If an explicit future time topic (TOMORROW, TONIGHT, LATER, SOON) already establishes future tense, drop redundant WILL
+    const hasExplicitFutureTopic = timeTokens.some((t) => ['tomorrow', 'tonight', 'later', 'soon'].includes(t.lemma));
+    if (hasExplicitFutureTopic && ordered.length > 2) {
+      ordered = ordered.filter((k) => k.lemma !== 'will');
+    }
   } else {
     appliedRules.push('guard:preserved-temporal-object-after-memory-verb');
   }
@@ -676,10 +707,14 @@ function translateSingleClause(rawClause, clauseIdx) {
     eduNotes.push('Placed negation NOT at the end of the action with a synchronized head shake.');
   }
 
-  // Deduplicate adjacent identical glosses (e.g., "How are you?" -> HOW YOU? instead of accidental repeats)
+  // Deduplicate adjacent identical glosses and EAT+FOOD mouth-tap cognate doublets
   const resolvedTokens = [];
+  const hasEatVerb = ordered.some((k) => k.lemma === 'eat');
   for (const k of ordered) {
     const res = resolveGlossAndSource(k.lemma, k.raw, k.isProperName);
+    if (hasEatVerb && res.gloss === 'FOOD') {
+      continue;
+    }
     const prev = resolvedTokens[resolvedTokens.length - 1];
     if (prev && prev.gloss === res.gloss && !res.gloss.startsWith('#')) {
       if (k.mod && !prev.mod) prev.mod = k.mod;

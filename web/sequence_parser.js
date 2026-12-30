@@ -95,8 +95,8 @@ const WORD_ALIASES = {
   WATCH: 'SEE',
   MEETS: 'MEET',
   NAMED: 'NAME',
-  NEED: 'WANT',
   WANTS: 'WANT',
+  NEEDS: 'NEED',
   NICELY: 'NICE',
   NOPE: 'NO',
   OK: 'YES',
@@ -664,15 +664,15 @@ export function compileSequenceText(rawInput) {
       attack_pct: prof.attack_pct ?? 32,
       hold_pct: prof.hold_pct ?? 28,
       peakCC11: prof.peakCC11 ?? 106,
-      duration: Math.round((prof.duration ?? 420) * (tokens.length === 1 ? 1.72 : 1.62)),
+      duration: Math.round((prof.duration ?? 410) * (tokens.length === 1 ? 1.48 : 1.32)),
       defaultExtraCC: prof.extraCC ?? null,
-      baseProfDur: prof.duration ?? 420,
+      baseProfDur: prof.duration ?? 410,
       ccOverrides: new Map(),
       headshake: canonical === 'NO',
     };
 
     if (hasQuestionSuffix) {
-      if (canonical === 'WHERE' || canonical === 'WHAT') stepObj.ccOverrides.set(21, 114);
+      if (['WHERE', 'WHAT', 'WHO', 'WHEN', 'WHY', 'HOW'].includes(canonical)) stepObj.ccOverrides.set(21, 114);
       else stepObj.ccOverrides.set(20, 108);
     }
     steps.push(stepObj);
@@ -692,7 +692,7 @@ export function compileSequenceText(rawInput) {
   ];
 
   let cursor = 0;
-  const gapTicks = 76;
+  const gapTicks = 72;
 
   for (let i = 0; i < steps.length; i++) {
     const s = steps[i];
@@ -741,7 +741,7 @@ export function compileSequenceText(rawInput) {
       );
     }
     if (!s.ccOverrides.has(74)) {
-      const defArc = s.gloss === 'WELCOME' ? 24 : s.movement === 2 ? 98 : 64;
+      const defArc = s.gloss === 'WELCOME' ? 42 : 64;
       controls.push(
         { tick: cursor, cc_number: 74, value: 64 },
         { tick: cursor + Math.round(dur * 0.48), cc_number: 74, value: defArc },
