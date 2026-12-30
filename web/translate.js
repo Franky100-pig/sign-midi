@@ -20,6 +20,7 @@ import {
 import {
   SignStreamRecognizer,
   drawLandmarkOverlay,
+  loadClassifierModel,
   loadMediaPipeTracker,
 } from './sign_recognizer.js';
 import {
@@ -399,11 +400,16 @@ function stopWebcamAndVideo() {
 function createBoundRecognizer(modeName, zScale = 1.0) {
   const rec = new SignStreamRecognizer({
     zScale,
+    mode: modeName,
+    rejectUnknown: modeName === 'webcam' || modeName === 'video',
     onToken: (tok, allToks, facial) => {
       capturedTokens = [...allToks];
       detectedFacial = facial;
       if ($('slr-now-gloss')) $('slr-now-gloss').textContent = tok.gloss;
       updateSlrReconstruction();
+    },
+    onUnknown: (tok) => {
+      if ($('slr-now-gloss')) $('slr-now-gloss').textContent = `Unknown (${tok.rawTopGloss}?)`;
     },
     onLiveMetrics: (m) => {
       if ($('slr-live-zone')) $('slr-live-zone').textContent = `${m.zone} · v=${m.wristSpeed}`;
@@ -664,6 +670,7 @@ function setupSpeechRecognition() {
 }
 
 async function boot() {
+  loadClassifierModel().catch(() => {});
   const enContainer = $('en-samples');
   EVERYDAY_ENGLISH_SAMPLES.forEach((s, idx) => {
     const b = document.createElement('button');

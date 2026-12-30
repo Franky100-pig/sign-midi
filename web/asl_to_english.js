@@ -172,7 +172,7 @@ function parseInputTokens(input) {
       g = g.slice(0, -1);
     }
     const upper = g.toUpperCase();
-    if (!upper) continue;
+    if (!upper || upper === '[UNKNOWN]' || upper === 'UNKNOWN') continue;
     cleaned.push({
       gloss: upper,
       confidence: Number.isFinite(item.confidence) ? item.confidence : 0.95,
