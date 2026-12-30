@@ -13,7 +13,7 @@ Every page defaults to a calm, distraction-free **Education Mode** (`0.25×–1.
 - **[Sign Studio](https://franky100-pig.github.io/sign-midi/)** — Type ASL word sequences (`HELLO -> NICE -> MEET -> YOU`), toggle `Statement ↔ Question Face`, or compare against robotic Gen-1 signing.
 - **[Learn Examples](https://franky100-pig.github.io/sign-midi/examples.html)** — Step-by-step choreography, 5-finger visual guides, and learning tips across **35 everyday ASL words** and **14 sentences**.
 - **[Hand & Expression Explorer](https://franky100-pig.github.io/sign-midi/symbols.html)** — Interactive 3D explorer and custom sign builder for handshapes, body anchors, motion paths, and facial grammar.
-- **[Live Bridge](https://franky100-pig.github.io/sign-midi/translate.html)** — Type or speak everyday English (`SpeechRecognition` mic) to watch 3D ASL signing with an interactive **Grammar Bridge** (with webcam sign recognition staged next).
+- **[Live Bridge](https://franky100-pig.github.io/sign-midi/translate.html)** — Two-way everyday bridge: type or speak English (`SpeechRecognition` mic) into 3D ASL on the left, and verify 21-point hand/pose/face sign recognition + **Plan A** ASL-to-English word-order reconstruction on the right (built-in CC0/ASL-LEX library clips, video upload, and local MediaPipe camera).
 
 ---
 
@@ -39,8 +39,8 @@ Instead of reinventing NLP or Computer Vision from scratch, SignMIDI fuses permi
 
 1. **Phase 1 — Research & Workspace Scaffold *(Done)***: Linguistic word-order rules, open-source model/license audit, and dual-mode workspace architecture.
 2. **Phase 2 — Everyday English / Speech → 3D ASL *(Done — Live in `translate.html`)***: Guarded English-to-ASL syntactic reorderer (ZurichNLP `MIT` rules + 90-sign extended anatomical lexicon + auto `#FINGERSPELL` fallback), browser `Web Speech` mic dictation, embedded 3D signer, and visual **Grammar Bridge**.
-3. **Phase 3 — Privacy-First Webcam Tracking (`Deaf → Hearing` Part 1 · *Next*)**: Run `@mediapipe/tasks-vision` (`Apache-2.0`, 543 3D keypoints + 52 ARKit facial blendshapes) **100% locally in the browser** (zero video uploaded) to capture live hands, posture, and `CC20–CC22` brow/head grammar.
-4. **Phase 4 — Real-Time Sign-to-English & Voice (`Deaf → Hearing` Part 2)**: Run lightweight `PopSign / Kaggle GISLR` (250 core everyday signs, `MIT`/`Apache-2.0`) + `ASLFR` fingerspelling (`Apache-2.0`) via `onnxruntime-web`, fusing recognized signs with brow/head grammar into spoken & written English.
+3. **Phase 3 — Sign Video / Library / Camera → Natural English (`Plan A` · *Done — Live in `translate.html`*)**: Body-normalized 21-point finger/pose/face feature extractor + velocity-valley stroke segmenter + 76 sign/letter prototypes + `<1ms` **Plan A** inverse ASL-to-English syntax & tense restorer (`asl_to_english.js`), verified with bundled **StudioGalt CC0** + **ASL-LEX 2.0** multi-sign clips, local video upload, and 100% on-device `@mediapipe/tasks-vision` camera tracking.
+4. **Phase 4 — Neural Vocabulary & Seq2Seq Expansion (`Plan B` · *Next*)**: Plug `PopSign / Kaggle GISLR` (250 everyday dynamic signs via `onnxruntime-web`) and optional quantized `Transformers.js` (`Flan-T5-Small`) gloss-to-text refinement into `registerPlanBRefiner()`.
 
 ---
 
