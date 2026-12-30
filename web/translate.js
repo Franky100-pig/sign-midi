@@ -18,6 +18,9 @@ import {
   reconstructEnglishFromASL,
 } from './asl_to_english.js';
 import {
+  PlanBNeuralController,
+} from './plan_b_refiner.js';
+import {
   SignStreamRecognizer,
   drawLandmarkOverlay,
   loadMediaPipeTracker,
@@ -312,8 +315,25 @@ async function runTranslation(rawText) {
 // ===========================================================================
 // Direction B (Right Panel): 3D Human Signer + Video/Webcam -> Plan A English
 // ===========================================================================
+let slrNeuralGen = 0;
+const slrNeuralController = new PlanBNeuralController({
+  modelId: 'coedit-small',
+  strategy: 'hybrid',
+  onProgress: (info) => {
+    if (info?.status === 'progress' && Number.isFinite(info.progress) && $('slr-engine-badge')) {
+      $('slr-engine-badge').textContent = `Plan B · Downloading ${Math.round(info.progress)}%`;
+    }
+  },
+  onStatus: (st) => {
+    if (st.state === 'loading') showToast(`Loading local neural model (${st.model.id})…`);
+    else if (st.state === 'ready') showToast(`Plan B ready (${st.model.id} cached in browser)`);
+    else if (st.state === 'error') showToast(`Plan B fallback to Plan A (${st.error})`);
+  },
+});
+
 function updateSlrReconstruction() {
   const override = $('slr-face-override')?.value || 'auto';
+  const engineSel = $('slr-engine-select')?.value || 'plan_a';
   const faceArg = override === 'auto'
     ? {
         facialCue: detectedFacial.cue,
@@ -370,6 +390,25 @@ function updateSlrReconstruction() {
     }
   }
   if ($('slr-trace')) $('slr-trace').textContent = res.ruleTrace;
+
+  const reqGen = ++slrNeuralGen;
+  if (engineSel === 'plan_a' || !capturedTokens.length) {
+    if ($('slr-engine-badge')) $('slr-engine-badge').textContent = 'Plan A · Local (<1 ms)';
+    return;
+  }
+
+  if ($('slr-engine-badge')) $('slr-engine-badge').textContent = `Plan B · Refining (${engineSel})…`;
+  slrNeuralController.refineFromBase(res, { modelId: engineSel, strategy: 'hybrid' })
+    .then((meta) => {
+      if (reqGen !== slrNeuralGen) return;
+      if ($('slr-english')) $('slr-english').textContent = `"${meta.english}"`;
+      if ($('slr-engine-badge')) $('slr-engine-badge').textContent = `Plan B · ${meta.modelId} (${meta.inferMs} ms)`;
+      if ($('slr-trace')) $('slr-trace').textContent = `${res.ruleTrace}\nPlan B (${meta.modelId}) => "${meta.english}" (${meta.inferMs} ms)`;
+    })
+    .catch(() => {
+      if (reqGen !== slrNeuralGen) return;
+      if ($('slr-engine-badge')) $('slr-engine-badge').textContent = 'Plan A · Fallback (<1 ms)';
+    });
 }
 
 function stopWebcamAndVideo() {
@@ -838,6 +877,7 @@ async function boot() {
   });
 
   $('slr-face-override')?.addEventListener('change', () => updateSlrReconstruction());
+  $('slr-engine-select')?.addEventListener('change', () => updateSlrReconstruction());
 
   $('btn-tts-speak')?.addEventListener('click', () => {
     const raw = ($('slr-english')?.textContent || '').replace(/^"+|"+$/g, '').trim();
