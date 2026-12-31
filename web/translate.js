@@ -52,6 +52,7 @@ let score = null;
 let totalTicks = 960;
 let currentTick = 0;
 let playing = true;
+let enLooping = false;
 let playbackRate = 0.75;
 let phraseClip = null;
 let phraseSegments = [];
@@ -223,7 +224,7 @@ async function rebuildAvatarPhrase(nextScore) {
   score = nextScore;
   const maxNote = Math.max(0, ...score.notes.map((n) => n.tick_on + n.duration));
   const maxCC = Math.max(0, ...score.controls.map((c) => c.tick));
-  totalTicks = Math.max(480, maxNote, maxCC) + 60;
+  totalTicks = Math.max(480, maxNote, maxCC) + 180;
   currentTick = 0;
   buildWarpTables();
 
@@ -749,8 +750,27 @@ async function boot() {
   });
 
   $('en-play')?.addEventListener('click', () => {
+    if (!playing && currentTick >= totalTicks - 2) {
+      currentTick = 0;
+      playing = true;
+      $('en-play').textContent = 'Pause';
+      return;
+    }
     playing = !playing;
     $('en-play').textContent = playing ? 'Pause' : 'Play';
+  });
+  $('en-loop')?.addEventListener('click', () => {
+    enLooping = !enLooping;
+    const btn = $('en-loop');
+    if (btn) {
+      btn.textContent = enLooping ? 'Loop: On' : 'Loop: Off';
+      btn.classList.toggle('primary', enLooping);
+    }
+    if (enLooping && !playing) {
+      if (currentTick >= totalTicks - 2) currentTick = 0;
+      playing = true;
+      if ($('en-play')) $('en-play').textContent = 'Pause';
+    }
   });
   $('en-prev-step')?.addEventListener('click', () => stepBySeconds(-0.08));
   $('en-next-step')?.addEventListener('click', () => stepBySeconds(0.08));
@@ -914,7 +934,15 @@ async function boot() {
     // 1. Left Panel 3D Human Signer
     if (playing && score && totalTicks > 0) {
       currentTick += dt * score.ppqn * playbackRate;
-      if (currentTick > totalTicks) currentTick -= totalTicks;
+      if (currentTick >= totalTicks) {
+        if (enLooping) {
+          currentTick -= totalTicks;
+        } else {
+          currentTick = totalTicks;
+          playing = false;
+          if ($('en-play')) $('en-play').textContent = 'Replay';
+        }
+      }
     }
 
     if (score && avatarLeft) {
