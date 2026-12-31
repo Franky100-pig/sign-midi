@@ -4,6 +4,7 @@
 // whenever any token cannot be compiled into a valid 3D signing action.
 
 import { encodeSMID } from './core.js';
+import { EVERYDAY_EXTRA_ALIASES, EXTRA_SIGN_NOTE_PROFILES } from './everyday_lexicon.js';
 import { WORD_PROFILES } from './examples_catalog.js';
 
 export class SequenceSyntaxError extends Error {
@@ -62,8 +63,9 @@ const EXTRA_SIGN_PROFILES = {
   },
 };
 
-const ALL_PROFILES = { ...EXTRA_SIGN_PROFILES, ...WORD_PROFILES };
+const ALL_PROFILES = { ...EXTRA_SIGN_NOTE_PROFILES, ...EXTRA_SIGN_PROFILES, ...WORD_PROFILES };
 
+  ...EVERYDAY_EXTRA_ALIASES,
 const WORD_ALIASES = {
   HI: 'HELLO',
   HEY: 'HELLO',
