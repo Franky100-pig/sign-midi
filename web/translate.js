@@ -1,55 +1,52 @@
-// SignMIDI Live Bridge — Direction A (Live English / Voice -> 3D ASL) + Direction B Preview
+// SignMIDI Live Bridge — Calm Two-Way English ↔ 3D ASL Workspace
+// Left Panel (Direction A): Everyday English Text / Speech -> 3D Human Signer + Grammar Bridge
+// Right Panel (Direction B): 3D Human Signer Clips / Local Video / Webcam -> 21-Pt Recognizer -> Plan A English
+
 import {
   bakePhraseClip,
   coreStrokeState,
   createAvatar,
   encodeSMID,
+  getClipForGloss,
   getClipForNote,
 } from './core.js';
 import {
   EVERYDAY_ENGLISH_SAMPLES,
   translateEnglishToASL,
 } from './english_to_asl.js';
+import {
+  reconstructEnglishFromASL,
+} from './asl_to_english.js';
+import {
+  SignStreamRecognizer,
+  drawLandmarkOverlay,
+  loadMediaPipeTracker,
+} from './sign_recognizer.js';
+import {
+  SIGN_LIBRARY_CLIPS,
+  STUDIOGALT_CC0_VIDEOS,
+} from './sample_sign_clips.js';
 
 const $ = (id) => document.getElementById(id);
 
-const SLR_SIMULATED_STREAMS = [
-  {
-    label: 'YOU + WANT + HELP (Brows Up)',
-    tokens: ['YOU', 'WANT', 'HELP'],
-    face: 'Raised Brows (Yes/No Question)',
-    english: '"Do you want help?"',
-    note: 'Raised eyebrows detected on the face rig automatically turn "YOU WANT HELP" into a polite Yes/No question.',
-    trace: 'MediaPipe Holistic (64f) -> GISLR-250 top-1: YOU (0.94), WANT (0.91), HELP (0.96) + ARKit browInnerUp=0.78 (CC20=114)',
-  },
-  {
-    label: 'PLEASE + AGAIN (Slow Stroke)',
-    tokens: ['PLEASE', 'AGAIN'],
-    face: 'Neutral Polite Face',
-    english: '"Could you please repeat that?"',
-    note: 'Gentle circular chest motion (PLEASE) followed by bent-hand palm contact (AGAIN) reconstructs a natural polite request.',
-    trace: 'MediaPipe Holistic (64f) -> GISLR-250 top-1: PLEASE (0.95), AGAIN (0.92) + CC11_SPEED_ENV=48',
-  },
-  {
-    label: 'ME + NAME + #F-R-A-N-K-Y',
-    tokens: ['ME', 'NAME', '#FRANKY'],
-    face: 'Neutral Statement Face',
-    english: '"My name is Franky."',
-    note: 'Isolated sign classifier handles ME and NAME, then hands off rapid finger transitions to the fingerspelling recognizer for proper names.',
-    trace: 'GISLR-250: ME (0.97), NAME (0.93) -> ASLFR CTC Fingerspelling decode: "FRANKY" (conf=0.89)',
-  },
-  {
-    label: 'ME + UNDERSTAND + NOT (Shake)',
-    tokens: ['ME', 'UNDERSTAND', 'NOT'],
-    face: 'Head Shake (Negation)',
-    english: '"I do not understand."',
-    note: 'Post-verbal NOT combined with horizontal head yaw oscillation reconstructs negative English phrasing.',
-    trace: 'GISLR-250: ME (0.96), UNDERSTAND (0.91), NOT (0.94) + Head yaw oscillation detected (CC22_HEAD_YAW)',
-  },
+const SHORT_CLIP_LABELS = [
+  'Where tomorrow?',
+  "Don't understand",
+  'Are you tired?',
+  'Who called?',
+  'Coffee or water?',
+  'Hello · #A-M-Y',
+];
+
+const QUICK_APPEND_SIGNS = [
+  'TOMORROW', 'YESTERDAY', 'YOU', 'ME', 'WHO', 'GO', 'CALL',
+  'WANT', 'UNDERSTAND', 'TIRED', 'COFFEE', 'WHICH', 'WATER', 'WHERE', 'NOT',
 ];
 
 let uiMode = 'education';
-let avatar = null;
+
+// Left Panel (Direction A) 3D Human Signer state
+let avatarLeft = null;
 let currentTranslation = null;
 let score = null;
 let totalTicks = 960;
@@ -64,13 +61,30 @@ let bakeGen = 0;
 let speechRec = null;
 let isListening = false;
 
+// Right Panel (Direction B) 3D Human Signer + Video/Camera state
+let avatarRight = null;
+let slrMode = 'library'; // 'library' | 'video' | 'webcam'
+let activeLibClip = SIGN_LIBRARY_CLIPS[0];
+let slrPhraseClip = null;
+let slrSegments = [];
+let slrDurationSec = 3.2;
+let slrElapsedSec = 0;
+let slrBakeGen = 0;
+let libFrameCursor = 0;
+let slrPlaying = true;
+let capturedTokens = [];
+let detectedFacial = { cue: 'brow_furrow', cc20: 64, cc21: 118, headShake: 0 };
+let streamRecognizer = null;
+let webcamStream = null;
+let lastVideoTime = -1;
+
 function showToast(msg) {
   const el = $('bridge-toast');
   if (!el) return;
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(showToast._timer);
-  showToast._timer = setTimeout(() => el.classList.remove('show'), 4200);
+  showToast._timer = setTimeout(() => el.classList.remove('show'), 4000);
 }
 
 function formatSpeed(v) {
@@ -165,7 +179,7 @@ function renderSourceWordsLine(english, droppedWords) {
     sp.className = 'sw';
     if (dropIdx !== -1) {
       sp.classList.add('omitted');
-      sp.title = `"${clean}" is an English helper word omitted in ASL`;
+      sp.title = `"${clean}" is omitted in ASL`;
       dropPool.splice(dropIdx, 1);
     }
     sp.textContent = w;
@@ -198,9 +212,7 @@ function renderInteractiveGlossTokens(tokens) {
     btn.title = `Jump to sign ${idx + 1}: ${tok.display}`;
     btn.addEventListener('click', () => {
       const seg = phraseSegments[idx];
-      if (seg) {
-        currentTick = seg.startTick + 1;
-      }
+      if (seg) currentTick = seg.startTick + 1;
     });
     container.appendChild(btn);
   });
@@ -296,34 +308,278 @@ async function runTranslation(rawText) {
   }
 }
 
-function renderStaticSlrTokens(container, tokens) {
-  if (!container) return;
-  container.innerHTML = '';
-  tokens.forEach((tok, idx) => {
-    if (idx > 0) {
-      const arr = document.createElement('span');
-      arr.className = 'g-arrow';
-      arr.textContent = '→';
-      container.appendChild(arr);
+// ===========================================================================
+// Direction B (Right Panel): 3D Human Signer + Video/Webcam -> Plan A English
+// ===========================================================================
+function updateSlrReconstruction() {
+  const override = $('slr-face-override')?.value || 'auto';
+  const faceArg = override === 'auto'
+    ? {
+        facialCue: detectedFacial.cue,
+        cc: { cc20: detectedFacial.cc20, cc21: detectedFacial.cc21 },
+        headShake: detectedFacial.headShake,
+      }
+    : { facialCue: override };
+
+  const res = reconstructEnglishFromASL(capturedTokens, faceArg);
+
+  const tokWrap = $('slr-tokens');
+  if (tokWrap) {
+    tokWrap.innerHTML = '';
+    if (!capturedTokens.length) {
+      const empty = document.createElement('span');
+      empty.className = 'sub';
+      empty.textContent = 'Recognizing signs as the signer performs…';
+      tokWrap.appendChild(empty);
+    } else {
+      capturedTokens.forEach((tok, idx) => {
+        if (idx > 0) {
+          const arr = document.createElement('span');
+          arr.className = 'g-arrow';
+          arr.textContent = '→';
+          tokWrap.appendChild(arr);
+        }
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'g-tok-btn';
+        const confPct = Math.round((tok.confidence ?? 0.95) * 100);
+        btn.textContent = uiMode === 'expert' ? `${tok.gloss} (${confPct}%)` : tok.gloss;
+        btn.title = 'Click to remove this sign';
+        btn.addEventListener('click', () => {
+          capturedTokens.splice(idx, 1);
+          updateSlrReconstruction();
+        });
+        tokWrap.appendChild(btn);
+      });
     }
-    const span = document.createElement('span');
-    span.className = 'g-tok-btn';
-    span.style.cursor = 'default';
-    span.textContent = tok;
-    container.appendChild(span);
+  }
+
+  if ($('slr-face')) $('slr-face').textContent = res.facialCue;
+  if ($('slr-english')) {
+    $('slr-english').textContent = res.english ? `"${res.english}"` : 'Recognizing signs…';
+  }
+
+  const whyList = $('slr-why-list');
+  if (whyList) {
+    whyList.innerHTML = '';
+    for (const note of res.eduNotes) {
+      const li = document.createElement('li');
+      li.textContent = note;
+      whyList.appendChild(li);
+    }
+  }
+  if ($('slr-trace')) $('slr-trace').textContent = res.ruleTrace;
+}
+
+function stopWebcamAndVideo() {
+  if (webcamStream) {
+    webcamStream.getTracks().forEach((t) => t.stop());
+    webcamStream = null;
+  }
+  const vid = $('slr-video');
+  if (vid) {
+    vid.pause();
+    vid.srcObject = null;
+    vid.removeAttribute('src');
+    vid.classList.remove('visible', 'mirrored');
+  }
+  const overlay = $('slr-overlay');
+  if (overlay) {
+    const ctx = overlay.getContext('2d');
+    ctx?.clearRect(0, 0, overlay.width, overlay.height);
+  }
+  const camBtn = $('btn-cam-toggle');
+  if (camBtn) {
+    camBtn.classList.remove('cam-active');
+    camBtn.textContent = 'Use Camera';
+  }
+}
+
+function createBoundRecognizer(modeName, zScale = 1.0) {
+  const rec = new SignStreamRecognizer({
+    zScale,
+    onToken: (tok, allToks, facial) => {
+      capturedTokens = [...allToks];
+      detectedFacial = facial;
+      if ($('slr-now-gloss')) $('slr-now-gloss').textContent = tok.gloss;
+      updateSlrReconstruction();
+    },
+    onLiveMetrics: (m) => {
+      if ($('slr-live-zone')) $('slr-live-zone').textContent = `${m.zone} · v=${m.wristSpeed}`;
+      if ($('slr-hud-curls')) $('slr-hud-curls').textContent = `Curls: ${m.curls.join(',')}`;
+    },
+  });
+  rec.mode = modeName;
+  return rec;
+}
+
+async function buildSlr3dPhrase(clipSpec) {
+  const gen = ++slrBakeGen;
+  const ppqn = 480;
+  const loaded = await Promise.all(clipSpec.signs.map((g) => getClipForGloss(g)));
+  if (gen !== slrBakeGen) return;
+
+  let tickCursor = 70;
+  const segments = clipSpec.signs.map((g, i) => {
+    const res = loaded[i];
+    const isSpell = g.startsWith('#');
+    const durTicks = isSpell ? 230 : 380;
+    const gapTicks = 70;
+    const seg = {
+      clip: res?.clip ?? null,
+      gloss: g,
+      source: res?.source ?? 'template',
+      note: null,
+      startTick: tickCursor,
+      endTick: tickCursor + durTicks,
+      uStart: i > 0 ? 0.16 : 0.06,
+      uEnd: i < clipSpec.signs.length - 1 ? 0.84 : 0.94,
+    };
+    tickCursor += durTicks + gapTicks;
+    return seg;
+  });
+
+  const totalSlrTicks = tickCursor + 90;
+  slrDurationSec = totalSlrTicks / ppqn;
+  slrSegments = segments.map((s) => ({
+    ...s,
+    startSec: s.startTick / ppqn,
+    endSec: s.endTick / ppqn,
+  }));
+  slrPhraseClip = bakePhraseClip(segments, {
+    durationSec: slrDurationSec,
+    ppqn,
+    sampleRate: 60,
+    name: `slr-lib-${clipSpec.id}`,
   });
 }
 
-function selectSlrSample(idx) {
-  const item = SLR_SIMULATED_STREAMS[idx] || SLR_SIMULATED_STREAMS[0];
-  document.querySelectorAll('#slr-samples .sample-chip').forEach((btn, i) => {
-    btn.classList.toggle('active', i === idx);
+async function startLibraryClip(idx) {
+  stopWebcamAndVideo();
+  slrMode = 'library';
+  activeLibClip = SIGN_LIBRARY_CLIPS[idx] || SIGN_LIBRARY_CLIPS[0];
+  document.querySelectorAll('#slr-clip-chips .sample-chip').forEach((b, i) => {
+    b.classList.toggle('active', i === idx);
   });
-  renderStaticSlrTokens($('slr-tokens'), item.tokens);
-  if ($('slr-face')) $('slr-face').textContent = item.face;
-  if ($('slr-english')) $('slr-english').textContent = item.english;
-  if ($('slr-note')) $('slr-note').textContent = item.note;
-  if ($('slr-trace')) $('slr-trace').textContent = item.trace;
+  if ($('slr-cc0-video-select')) $('slr-cc0-video-select').value = '';
+  if ($('slr-face-override')) $('slr-face-override').value = 'auto';
+
+  slrElapsedSec = 0;
+  libFrameCursor = 0;
+  slrPlaying = true;
+  if ($('slr-play')) $('slr-play').textContent = 'Pause';
+  if ($('slr-now-gloss')) $('slr-now-gloss').textContent = activeLibClip.signs[0] || '—';
+
+  capturedTokens = [];
+  detectedFacial = { cue: 'neutral', cc20: 64, cc21: 64, headShake: 0 };
+  streamRecognizer = createBoundRecognizer('library', 1.0);
+  updateSlrReconstruction();
+
+  await buildSlr3dPhrase(activeLibClip);
+}
+
+function expressionForSlrTime(clipSpec, tSec) {
+  const mode = clipSpec?.facialMode || 'neutral';
+  if (mode === 'brow_raise') {
+    return { browRaise: 0.85, browFurrow: 0, headYaw: 0, mouthOpen: 0.08 };
+  }
+  if (mode === 'brow_furrow') {
+    const lateBoost = tSec > slrDurationSec * 0.45 ? 0.90 : 0.35;
+    return { browRaise: 0, browFurrow: lateBoost, headYaw: 0, mouthOpen: 0.10 };
+  }
+  if (mode === 'head_shake') {
+    const activeShake = tSec > slrDurationSec * 0.30 ? Math.sin(tSec * 11.0) * 0.28 : 0;
+    return { browRaise: 0, browFurrow: 0.30, headYaw: activeShake, mouthOpen: 0.06 };
+  }
+  return { browRaise: 0, browFurrow: 0, headYaw: 0, mouthOpen: 0.05 };
+}
+
+async function startVideoFileOrUrl(srcUrl, displayLabel) {
+  stopWebcamAndVideo();
+  slrMode = 'video';
+  document.querySelectorAll('#slr-clip-chips .sample-chip').forEach((b) => b.classList.remove('active'));
+  if ($('slr-now-gloss')) $('slr-now-gloss').textContent = 'Loading video…';
+
+  try {
+    await loadMediaPipeTracker((msg) => showToast(msg));
+    const vid = $('slr-video');
+    if (!vid) return;
+    vid.src = srcUrl;
+    vid.loop = false;
+    vid.classList.add('visible');
+    vid.classList.remove('mirrored');
+
+    capturedTokens = [];
+    detectedFacial = { cue: 'neutral', cc20: 64, cc21: 64, headShake: 0 };
+    streamRecognizer = createBoundRecognizer('video', 0.45);
+    lastVideoTime = -1;
+    updateSlrReconstruction();
+
+    vid.onended = () => {
+      if (streamRecognizer) {
+        const fin = streamRecognizer.flush();
+        capturedTokens = [...fin.tokens];
+        detectedFacial = fin.facial;
+        updateSlrReconstruction();
+      }
+      if ($('slr-play')) $('slr-play').textContent = 'Play';
+    };
+
+    await vid.play();
+    slrPlaying = true;
+    if ($('slr-play')) $('slr-play').textContent = 'Pause';
+    if ($('slr-now-gloss')) $('slr-now-gloss').textContent = displayLabel;
+  } catch (err) {
+    showToast(`Video note: ${err.message || 'Falling back to 3D library signer.'}`);
+    startLibraryClip(0);
+  }
+}
+
+async function toggleLiveWebcam() {
+  if (slrMode === 'webcam' && webcamStream) {
+    stopWebcamAndVideo();
+    startLibraryClip(0);
+    return;
+  }
+
+  if (!navigator.mediaDevices?.getUserMedia) {
+    showToast('Camera unavailable in this browser. Using the 3D library signer.');
+    return;
+  }
+
+  try {
+    stopWebcamAndVideo();
+    if ($('slr-now-gloss')) $('slr-now-gloss').textContent = 'Starting camera…';
+    const [, stream] = await Promise.all([
+      loadMediaPipeTracker((msg) => showToast(msg)),
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640, height: 480 }, audio: false }),
+    ]);
+    webcamStream = stream;
+    slrMode = 'webcam';
+    document.querySelectorAll('#slr-clip-chips .sample-chip').forEach((b) => b.classList.remove('active'));
+
+    const vid = $('slr-video');
+    vid.srcObject = stream;
+    vid.classList.add('visible', 'mirrored');
+    await vid.play();
+
+    const camBtn = $('btn-cam-toggle');
+    if (camBtn) {
+      camBtn.classList.add('cam-active');
+      camBtn.textContent = 'Stop Camera';
+    }
+    if ($('slr-now-gloss')) $('slr-now-gloss').textContent = 'Camera Active';
+
+    capturedTokens = [];
+    detectedFacial = { cue: 'neutral', cc20: 64, cc21: 64, headShake: 0 };
+    streamRecognizer = createBoundRecognizer('webcam', 0.45);
+    lastVideoTime = -1;
+    slrPlaying = true;
+    updateSlrReconstruction();
+  } catch (err) {
+    showToast(`Camera permission declined or unavailable (${err.message || 'no camera'}).`);
+    startLibraryClip(0);
+  }
 }
 
 function applyUiMode(mode, persist = true) {
@@ -333,15 +589,16 @@ function applyUiMode(mode, persist = true) {
   $('ui-edu')?.classList.toggle('active', isEdu);
   $('ui-exp')?.classList.toggle('exp-active', !isEdu);
 
-  if ($('hdr-title')) $('hdr-title').textContent = isEdu ? 'Live English ↔ ASL Bridge' : 'Bidirectional English ↔ SignMIDI Bridge';
+  if ($('hdr-title')) $('hdr-title').textContent = isEdu ? 'Live Bridge' : 'Bidirectional ASL Bridge';
   if ($('nav-studio')) $('nav-studio').textContent = isEdu ? 'Studio' : 'Studio (A/B + Piano Roll)';
   if ($('nav-examples')) $('nav-examples').textContent = isEdu ? 'Learn Examples' : 'Worked Examples';
   if ($('nav-symbols')) $('nav-symbols').textContent = isEdu ? 'Hand Explorer' : 'Symbol Lab';
-  if ($('nav-bridge')) $('nav-bridge').textContent = isEdu ? 'Live Bridge' : 'Live Bridge';
+  if ($('nav-bridge')) $('nav-bridge').textContent = 'Live Bridge';
 
   if (currentTranslation && $('btn-open-studio')) {
     $('btn-open-studio').href = `./index.html?ui=${encodeURIComponent(uiMode)}&seq=${encodeURIComponent(currentTranslation.sequenceText)}`;
   }
+  updateSlrReconstruction();
 
   if (persist) {
     try { sessionStorage.setItem('signmidi_ui_mode', uiMode); } catch {}
@@ -356,7 +613,7 @@ function setupSpeechRecognition() {
 
   if (!SpeechCtor) {
     micBtn.addEventListener('click', () => {
-      showToast('Voice dictation requires Chrome, Edge, or Safari (Web Speech API). Typing works in every browser!');
+      showToast('Voice dictation requires Chrome, Edge, or Safari.');
     });
     return;
   }
@@ -369,8 +626,7 @@ function setupSpeechRecognition() {
   speechRec.onstart = () => {
     isListening = true;
     micBtn.classList.add('listening');
-    micBtn.textContent = 'Listening… (Tap to Stop)';
-    showToast('Listening for English speech…');
+    micBtn.textContent = 'Listening…';
   };
 
   speechRec.onresult = (event) => {
@@ -383,40 +639,30 @@ function setupSpeechRecognition() {
     if ($('en-input') && transcript.trim()) {
       $('en-input').value = transcript.trim();
       document.querySelectorAll('#en-samples .sample-chip').forEach((b) => b.classList.remove('active'));
-      if (isFinal) {
-        runTranslation(transcript.trim());
-      }
+      if (isFinal) runTranslation(transcript.trim());
     }
   };
 
   speechRec.onerror = (event) => {
     const code = event?.error || 'unknown';
-    if (code !== 'aborted') {
-      showToast(`Microphone status: ${code}. Check browser microphone permission or type directly.`);
-    }
+    if (code !== 'aborted') showToast(`Microphone status: ${code}`);
   };
 
   speechRec.onend = () => {
     isListening = false;
     micBtn.classList.remove('listening');
-    micBtn.textContent = 'Speak English (Mic)';
+    micBtn.textContent = 'Speak English';
   };
 
   micBtn.addEventListener('click', () => {
-    if (isListening) {
-      speechRec.stop();
-    } else {
-      try {
-        speechRec.start();
-      } catch {
-        speechRec.stop();
-      }
+    if (isListening) speechRec.stop();
+    else {
+      try { speechRec.start(); } catch { speechRec.stop(); }
     }
   });
 }
 
 async function boot() {
-  // Sample English chips
   const enContainer = $('en-samples');
   EVERYDAY_ENGLISH_SAMPLES.forEach((s, idx) => {
     const b = document.createElement('button');
@@ -431,42 +677,65 @@ async function boot() {
     enContainer?.appendChild(b);
   });
 
-  // Simulated SLR preview chips (Right panel)
-  const slrContainer = $('slr-samples');
-  SLR_SIMULATED_STREAMS.forEach((s, idx) => {
+  const clipContainer = $('slr-clip-chips');
+  SIGN_LIBRARY_CLIPS.forEach((clip, idx) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'sample-chip' + (idx === 0 ? ' active' : '');
-    b.textContent = s.label;
-    b.addEventListener('click', () => selectSlrSample(idx));
-    slrContainer?.appendChild(b);
+    b.textContent = SHORT_CLIP_LABELS[idx] || clip.label;
+    b.title = `${clip.signs.join(' -> ')} => "${clip.expectedEnglish}"`;
+    b.addEventListener('click', () => startLibraryClip(idx));
+    clipContainer?.appendChild(b);
   });
-  selectSlrSample(0);
 
-  // Direction focus tabs
+  const vidSel = $('slr-cc0-video-select');
+  STUDIOGALT_CC0_VIDEOS.forEach((v) => {
+    const opt = document.createElement('option');
+    opt.value = v.url;
+    opt.textContent = v.label;
+    vidSel?.appendChild(opt);
+  });
+  vidSel?.addEventListener('change', (e) => {
+    const url = e.target.value;
+    if (!url) return;
+    const item = STUDIOGALT_CC0_VIDEOS.find((v) => v.url === url);
+    startVideoFileOrUrl(url, item ? item.glossHint : 'Reference Video');
+  });
+
+  const quickRow = $('slr-quick-append');
+  QUICK_APPEND_SIGNS.forEach((g) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'mini-add-btn';
+    b.textContent = `+ ${g}`;
+    b.addEventListener('click', () => {
+      slrPlaying = false;
+      if ($('slr-play')) $('slr-play').textContent = 'Play';
+      capturedTokens.push({ gloss: g, confidence: 0.99 });
+      updateSlrReconstruction();
+    });
+    quickRow?.appendChild(b);
+  });
+
   document.querySelectorAll('.dir-tab').forEach((tab) => {
     tab.addEventListener('click', () => {
-      const dir = tab.dataset.dir || 'en2asl';
+      const dir = tab.dataset.dir || 'both';
       document.querySelectorAll('.dir-tab').forEach((t) => t.classList.toggle('active', t === tab));
       if ($('bridge-grid')) $('bridge-grid').dataset.focus = dir;
       requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
     });
   });
 
-  // Translate triggers
   $('btn-translate-sign')?.addEventListener('click', () => {
     document.querySelectorAll('#en-samples .sample-chip').forEach((b) => b.classList.remove('active'));
     runTranslation($('en-input')?.value || '');
   });
-
   $('en-input')?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       $('btn-translate-sign')?.click();
     }
   });
-
-  // Download .smid in Expert mode
   $('btn-dl-smid')?.addEventListener('click', () => {
     if (!score) return;
     const bytes = encodeSMID(score);
@@ -479,7 +748,6 @@ async function boot() {
     URL.revokeObjectURL(url);
   });
 
-  // Transport controls
   $('en-play')?.addEventListener('click', () => {
     playing = !playing;
     $('en-play').textContent = playing ? 'Pause' : 'Play';
@@ -494,6 +762,81 @@ async function boot() {
     playing = false;
     if ($('en-play')) $('en-play').textContent = 'Play';
     currentTick = (parseFloat(e.target.value) / 1000) * totalTicks;
+  });
+
+  $('btn-replay-clip')?.addEventListener('click', () => {
+    const idx = Math.max(0, SIGN_LIBRARY_CLIPS.indexOf(activeLibClip));
+    startLibraryClip(idx);
+  });
+  $('btn-cam-toggle')?.addEventListener('click', () => toggleLiveWebcam());
+  $('btn-upload-vid')?.addEventListener('click', () => $('slr-file-input')?.click());
+  $('slr-file-input')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const objUrl = URL.createObjectURL(file);
+    startVideoFileOrUrl(objUrl, file.name);
+  });
+
+  $('slr-play')?.addEventListener('click', () => {
+    if (slrMode === 'library' && slrElapsedSec >= slrDurationSec - 0.02) {
+      const idx = Math.max(0, SIGN_LIBRARY_CLIPS.indexOf(activeLibClip));
+      startLibraryClip(idx);
+      return;
+    }
+    slrPlaying = !slrPlaying;
+    if ($('slr-play')) $('slr-play').textContent = slrPlaying ? 'Pause' : 'Play';
+    const vid = $('slr-video');
+    if ((slrMode === 'video' || slrMode === 'webcam') && vid) {
+      if (slrPlaying) vid.play().catch(() => {});
+      else vid.pause();
+    }
+  });
+
+  $('slr-clear')?.addEventListener('click', () => {
+    capturedTokens = [];
+    if (streamRecognizer) streamRecognizer.reset();
+    updateSlrReconstruction();
+  });
+
+  $('slr-scrub')?.addEventListener('input', (e) => {
+    if (slrMode !== 'library' || !activeLibClip) return;
+    slrPlaying = false;
+    if ($('slr-play')) $('slr-play').textContent = 'Play';
+    const frac = parseFloat(e.target.value) / 1000;
+    slrElapsedSec = frac * slrDurationSec;
+    const targetIdx = Math.min(
+      activeLibClip.frames.length - 1,
+      Math.floor(frac * activeLibClip.frames.length)
+    );
+    capturedTokens = [];
+    streamRecognizer = createBoundRecognizer('library', 1.0);
+    for (let k = 0; k <= targetIdx; k++) {
+      streamRecognizer.pushFrame(activeLibClip.frames[k]);
+    }
+    libFrameCursor = targetIdx + 1;
+    updateSlrReconstruction();
+  });
+
+  $('slr-face-override')?.addEventListener('change', () => updateSlrReconstruction());
+
+  $('btn-tts-speak')?.addEventListener('click', () => {
+    const raw = ($('slr-english')?.textContent || '').replace(/^"+|"+$/g, '').trim();
+    if (!raw || raw.startsWith('Recognizing')) return;
+    if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(raw);
+      u.lang = 'en-US';
+      u.rate = 0.96;
+      window.speechSynthesis.speak(u);
+      showToast(`Speaking: "${raw}"`);
+    }
+  });
+
+  $('btn-send-left')?.addEventListener('click', () => {
+    const raw = ($('slr-english')?.textContent || '').replace(/^"+|"+$/g, '').trim();
+    if (!raw || raw.startsWith('Recognizing')) return;
+    if ($('en-input')) $('en-input').value = raw;
+    runTranslation(raw);
   });
 
   window.addEventListener('keydown', (e) => {
@@ -514,29 +857,6 @@ async function boot() {
     }
   });
 
-  // Right-panel stubs & TTS preview
-  $('btn-cam-stub')?.addEventListener('click', () => {
-    showToast('On-device MediaPipe webcam landmark tracking wires into this right-hand stage in the next phase!');
-  });
-  $('btn-vid-stub')?.addEventListener('click', () => {
-    showToast('Local sign video upload & ONNX GISLR-250 recognition wire into this right-hand stage next!');
-  });
-  $('btn-tts-preview')?.addEventListener('click', () => {
-    const raw = ($('slr-english')?.textContent || '').replace(/^"+|"+$/g, '').trim();
-    if (!raw) return;
-    if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(raw);
-      u.lang = 'en-US';
-      u.rate = 0.95;
-      window.speechSynthesis.speak(u);
-      showToast(`Speaking aloud: "${raw}"`);
-    } else {
-      showToast(`Speech preview: "${raw}"`);
-    }
-  });
-
-  // UI Mode persistence
   $('ui-edu')?.addEventListener('click', () => applyUiMode('education'));
   $('ui-exp')?.addEventListener('click', () => applyUiMode('expert'));
   $('banner-to-edu')?.addEventListener('click', () => applyUiMode('education'));
@@ -544,9 +864,8 @@ async function boot() {
   const params = new URLSearchParams(location.search);
   let initialMode = 'education';
   const qUi = params.get('ui');
-  if (qUi === 'expert' || qUi === 'education') {
-    initialMode = qUi;
-  } else {
+  if (qUi === 'expert' || qUi === 'education') initialMode = qUi;
+  else {
     try {
       const saved = sessionStorage.getItem('signmidi_ui_mode');
       if (saved === 'expert' || saved === 'education') initialMode = saved;
@@ -569,25 +888,39 @@ async function boot() {
     document.querySelectorAll('#en-samples .sample-chip').forEach((b) => b.classList.remove('active'));
   }
 
-  // Boot 3D Studio-Clay Signer inside #en-stage
-  avatar = await createAvatar($('en-stage'), 0xff9d4c, 'en-load');
-  await runTranslation($('en-input')?.value || EVERYDAY_ENGLISH_SAMPLES[0].text);
+  // Boot BOTH 3D Studio-Clay Human Figures (matching Homepage index.html!)
+  const [leftInst, rightInst] = await Promise.all([
+    createAvatar($('en-stage'), 0x4c9aff, 'en-load', { showTrail: false }),
+    createAvatar($('slr-stage'), 0x3fd0c9, 'slr-load', { showTrail: false }),
+  ]);
+  avatarLeft = leftInst;
+  avatarRight = rightInst;
+
+  await Promise.all([
+    runTranslation($('en-input')?.value || EVERYDAY_ENGLISH_SAMPLES[0].text),
+    startLibraryClip(0),
+  ]);
+
+  const overlayCanvas = $('slr-overlay');
+  const overlayCtx = overlayCanvas ? overlayCanvas.getContext('2d') : null;
+  let mpTrackerInstance = null;
 
   let lastFrame = performance.now();
   function frame(now) {
     const dt = Math.min(0.1, (now - lastFrame) / 1000);
     lastFrame = now;
+    const nowSec = now / 1000;
 
+    // 1. Left Panel 3D Human Signer
     if (playing && score && totalTicks > 0) {
       currentTick += dt * score.ppqn * playbackRate;
       if (currentTick > totalTicks) currentTick -= totalTicks;
     }
 
-    if (score && avatar) {
+    if (score && avatarLeft) {
       const note = activeNote(currentTick);
       const cc11 = sampleCC(11, currentTick);
       const cc71 = sampleCC(71, currentTick, 64);
-      const nowSec = now / 1000;
       const expression = {
         browRaise: Math.max(0, (sampleCC(20, currentTick) - 64) / 63),
         browFurrow: Math.max(0, (sampleCC(21, currentTick) - 64) / 63),
@@ -599,7 +932,7 @@ async function boot() {
         const tSec = currentTick / score.ppqn;
         const activeSeg = note ? phraseInfo.get(note) : null;
         const strokeInfo = coreStrokeState(activeSeg, currentTick, (n, p) => warpedPhase(n, p));
-        avatar.setPose(phraseClip, tSec, expression, nowSec, cc11, 'bridge-expressive', null, strokeInfo, cc71);
+        avatarLeft.setPose(phraseClip, tSec, expression, nowSec, cc11, 'bridge-left', null, strokeInfo, cc71);
 
         let display = activeSeg;
         if (!display) {
@@ -616,19 +949,83 @@ async function boot() {
         }
         if ($('en-now-meta') && display?.note) {
           const n = display.note;
-          $('en-now-meta').textContent = `${display.source} · mask=${n.selected_fingers} · loc=${n.major_location}`;
+          $('en-now-meta').textContent = `${display.source} · loc=${n.major_location}`;
         }
 
         document.querySelectorAll('#gb-tokens .g-tok-btn').forEach((btn) => {
           btn.classList.toggle('active', Number(btn.dataset.seg) === activeIdx);
         });
       } else {
-        avatar.setPose(null, 0, expression, nowSec, cc11, null, null, null, cc71);
+        avatarLeft.setPose(null, 0, expression, nowSec, cc11, null, null, null, cc71);
       }
 
       if ($('en-scrub')) $('en-scrub').value = String(Math.round((currentTick / totalTicks) * 1000));
       if ($('en-clock')) {
         $('en-clock').textContent = `${(currentTick / score.ppqn).toFixed(2)} / ${(totalTicks / score.ppqn).toFixed(2)}s`;
+      }
+    }
+
+    // 2. Right Panel 3D Human Signer (Library Mode) or Video/Camera
+    if (slrMode === 'library' && activeLibClip && avatarRight) {
+      if (slrPlaying && slrElapsedSec < slrDurationSec) {
+        slrElapsedSec = Math.min(slrDurationSec, slrElapsedSec + dt * playbackRate);
+      }
+
+      const frac = slrDurationSec > 0 ? Math.min(1, slrElapsedSec / slrDurationSec) : 0;
+      const frames = activeLibClip.frames;
+      const targetIdx = Math.min(frames.length - 1, Math.floor(frac * frames.length));
+      while (libFrameCursor <= targetIdx && libFrameCursor < frames.length) {
+        streamRecognizer?.pushFrame(frames[libFrameCursor]);
+        libFrameCursor++;
+      }
+
+      if (slrElapsedSec >= slrDurationSec && slrPlaying) {
+        const fin = streamRecognizer?.flush();
+        if (fin) {
+          capturedTokens = [...fin.tokens];
+          detectedFacial = fin.facial;
+          updateSlrReconstruction();
+        }
+        slrPlaying = false;
+        if ($('slr-play')) $('slr-play').textContent = 'Replay';
+      }
+
+      const slrExpr = expressionForSlrTime(activeLibClip, slrElapsedSec);
+      if (slrPhraseClip) {
+        avatarRight.setPose(slrPhraseClip, slrElapsedSec, slrExpr, nowSec, 64, `slr-${activeLibClip.id}`, null, null, 64);
+        const curSeg = slrSegments.find((s) => slrElapsedSec >= s.startSec && slrElapsedSec <= s.endSec);
+        if (curSeg && $('slr-now-gloss')) {
+          $('slr-now-gloss').textContent = curSeg.gloss;
+        }
+      } else {
+        avatarRight.setPose(null, 0, slrExpr, nowSec, 64, null, null, null, 64);
+      }
+
+      if ($('slr-scrub')) $('slr-scrub').value = String(Math.round(frac * 1000));
+      if ($('slr-clock')) $('slr-clock').textContent = `${slrElapsedSec.toFixed(2)} / ${slrDurationSec.toFixed(2)}s`;
+    } else if ((slrMode === 'video' || slrMode === 'webcam') && slrPlaying) {
+      const vid = $('slr-video');
+      if (vid && vid.readyState >= 2 && vid.currentTime !== lastVideoTime) {
+        lastVideoTime = vid.currentTime;
+        loadMediaPipeTracker().then((trk) => {
+          mpTrackerInstance = trk;
+        }).catch(() => {});
+        if (mpTrackerInstance) {
+          const lmFrame = mpTrackerInstance.detectVideoFrame(vid, performance.now());
+          streamRecognizer?.pushFrame(lmFrame);
+          if (overlayCtx && uiMode === 'expert') {
+            drawLandmarkOverlay(overlayCtx, overlayCanvas.width, overlayCanvas.height, lmFrame, {
+              transparentBg: true,
+              mirror: slrMode === 'webcam',
+            });
+          }
+        }
+        if (slrMode === 'video' && Number.isFinite(vid.duration) && vid.duration > 0) {
+          if ($('slr-scrub')) $('slr-scrub').value = String(Math.round((vid.currentTime / vid.duration) * 1000));
+          if ($('slr-clock')) $('slr-clock').textContent = `${vid.currentTime.toFixed(2)} / ${vid.duration.toFixed(2)}s`;
+        } else if ($('slr-clock')) {
+          $('slr-clock').textContent = 'LIVE';
+        }
       }
     }
 
