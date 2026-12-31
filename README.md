@@ -13,7 +13,7 @@ Every page defaults to a calm, distraction-free **Education Mode** (`0.25×–1.
 - **[Sign Studio](https://franky100-pig.github.io/sign-midi/)** — Type ASL word sequences (`HELLO -> NICE -> MEET -> YOU`), toggle `Statement ↔ Question Face`, or compare against robotic Gen-1 signing.
 - **[Learn Examples](https://franky100-pig.github.io/sign-midi/examples.html)** — Step-by-step choreography, 5-finger visual guides, and learning tips across **35 everyday ASL words** and **14 sentences**.
 - **[Hand & Expression Explorer](https://franky100-pig.github.io/sign-midi/symbols.html)** — Interactive 3D explorer and custom sign builder for handshapes, body anchors, motion paths, and facial grammar.
-- **[Live Bridge (Two-Way Preview)](https://franky100-pig.github.io/sign-midi/translate.html)** — Two-way communication workspace bridging **English/Speech → 3D ASL** and **Webcam Sign → English/Speech**.
+- **[Live Bridge](https://franky100-pig.github.io/sign-midi/translate.html)** — Type or speak everyday English (`SpeechRecognition` mic) to watch 3D ASL signing with an interactive **Grammar Bridge** (with webcam sign recognition staged next).
 
 ---
 
@@ -37,9 +37,9 @@ python3 -m http.server 8000
 
 Instead of reinventing NLP or Computer Vision from scratch, SignMIDI fuses permissive open-source building blocks (`MIT` / `Apache-2.0` / `CC0` / `CC BY 4.0`) around `.smid` as a shared symbolic hub (full design & paper survey in [`docs/BIDIRECTIONAL_BRIDGE_PLAN.md`](./docs/BIDIRECTIONAL_BRIDGE_PLAN.md)):
 
-1. **Phase 1 — Research & Workspace Scaffold *(Done)***: Linguistic word-order rules, open-source model/license audit, and the dual-mode [`web/translate.html`](./web/translate.html) scaffold.
-2. **Phase 2 — Everyday English / Speech → 3D ASL *(Next)***: Fuse `compromise` (`MIT`) + `ZurichNLP spoken-to-signed-translation` ASL reordering/omission rules (`MIT`) + browser `Web Speech` mic input + on-demand `StudioGalt` (`CC0`, 2,100+ mocap signs) & `@three-ws/sign-language` (`Apache-2.0`) with an interactive **Grammar Bridge** card.
-3. **Phase 3 — Privacy-First Webcam Tracking (`Deaf → Hearing` Part 1)**: Run `@mediapipe/tasks-vision` (`Apache-2.0`, 543 3D keypoints + 52 ARKit facial blendshapes) **100% locally in the browser** (zero video uploaded) to capture live hands, posture, and `CC20–CC22` brow/head grammar.
+1. **Phase 1 — Research & Workspace Scaffold *(Done)***: Linguistic word-order rules, open-source model/license audit, and dual-mode workspace architecture.
+2. **Phase 2 — Everyday English / Speech → 3D ASL *(Done — Live in `translate.html`)***: Guarded English-to-ASL syntactic reorderer (ZurichNLP `MIT` rules + 90-sign extended anatomical lexicon + auto `#FINGERSPELL` fallback), browser `Web Speech` mic dictation, embedded 3D signer, and visual **Grammar Bridge**.
+3. **Phase 3 — Privacy-First Webcam Tracking (`Deaf → Hearing` Part 1 · *Next*)**: Run `@mediapipe/tasks-vision` (`Apache-2.0`, 543 3D keypoints + 52 ARKit facial blendshapes) **100% locally in the browser** (zero video uploaded) to capture live hands, posture, and `CC20–CC22` brow/head grammar.
 4. **Phase 4 — Real-Time Sign-to-English & Voice (`Deaf → Hearing` Part 2)**: Run lightweight `PopSign / Kaggle GISLR` (250 core everyday signs, `MIT`/`Apache-2.0`) + `ASLFR` fingerspelling (`Apache-2.0`) via `onnxruntime-web`, fusing recognized signs with brow/head grammar into spoken & written English.
 
 ---
