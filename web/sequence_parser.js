@@ -4,7 +4,6 @@
 // whenever any token cannot be compiled into a valid 3D signing action.
 
 import { encodeSMID } from './core.js';
-import { EVERYDAY_EXTRA_ALIASES, EXTRA_SIGN_NOTE_PROFILES } from './everyday_lexicon.js';
 import { WORD_PROFILES } from './examples_catalog.js';
 
 export class SequenceSyntaxError extends Error {
@@ -63,13 +62,13 @@ const EXTRA_SIGN_PROFILES = {
   },
 };
 
-const ALL_PROFILES = { ...EXTRA_SIGN_NOTE_PROFILES, ...EXTRA_SIGN_PROFILES, ...WORD_PROFILES };
+const ALL_PROFILES = { ...EXTRA_SIGN_PROFILES, ...WORD_PROFILES };
 
-  ...EVERYDAY_EXTRA_ALIASES,
 const WORD_ALIASES = {
   HI: 'HELLO',
   HEY: 'HELLO',
   THANKS: 'THANK',
+  THANK_YOU: 'THANK',
   THANKYOU: 'THANK',
   I: 'ME',
   IM: 'ME',
@@ -447,7 +446,7 @@ function applyModifierToken(modStr, stepObj, rawBracket, stepIdx) {
       stepObj.ccOverrides.set(20, 86);
     } else if (low === 'mouth' || low === 'open') {
       stepObj.ccOverrides.set(23, 68);
-    } else if (low === 'tense' || low === 'sharp' || low === 'crisp') {
+    } else if (low === 'tense' || low === 'sharp' || low === 'crisp' || low === 'emphasis') {
       stepObj.ccOverrides.set(71, 116);
       stepObj.velocity = Math.max(stepObj.velocity, 96);
       stepObj.peakCC11 = Math.max(stepObj.peakCC11, 120);
