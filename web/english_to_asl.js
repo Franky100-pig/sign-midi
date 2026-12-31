@@ -156,13 +156,13 @@ const SYNONYM_TO_LEXICON = {
   joyful: 'HAPPY',
   excited: 'HAPPY',
   cheerful: 'HAPPY',
-  great: 'GOOD',
+  great: 'GREAT',
   well: 'GOOD',
   awesome: 'GOOD',
   wonderful: 'GOOD',
   alright: 'FINE',
-  ok: 'FINE',
-  okay: 'FINE',
+  ok: 'OK',
+  okay: 'OK',
   wrong: 'BAD',
   terrible: 'BAD',
   awful: 'BAD',
@@ -178,12 +178,12 @@ const SYNONYM_TO_LEXICON = {
   parched: 'THIRSTY',
   food: 'FOOD',
   meal: 'FOOD',
-  lunch: 'FOOD',
-  dinner: 'FOOD',
-  breakfast: 'FOOD',
+  lunch: 'LUNCH',
+  dinner: 'DINNER',
+  breakfast: 'BREAKFAST',
   beverage: 'DRINK',
-  tea: 'DRINK',
-  milk: 'DRINK',
+  tea: 'TEA',
+  milk: 'MILK',
   sleepy: 'TIRED',
   exhausted: 'TIRED',
   ill: 'SICK',
@@ -224,7 +224,7 @@ const SYNONYM_TO_LEXICON = {
   house: 'HOME',
   apartment: 'HOME',
   residence: 'HOME',
-  classroom: 'SCHOOL',
+  classroom: 'CLASS',
   college: 'SCHOOL',
   university: 'SCHOOL',
   shop: 'STORE',
@@ -234,11 +234,11 @@ const SYNONYM_TO_LEXICON = {
   toilet: 'BATHROOM',
   washroom: 'BATHROOM',
   purchase: 'BUY',
-  pay: 'BUY',
+  pay: 'PAY',
   reside: 'LIVE',
   dwell: 'LIVE',
-  look: 'SEE',
-  watch: 'SEE',
+  look: 'LOOK',
+  watch: 'WATCH',
   view: 'SEE',
   chat: 'SPEAK',
   speak: 'SPEAK',
@@ -250,17 +250,17 @@ const SYNONYM_TO_LEXICON = {
   everybody: 'YALL',
   i: 'ME',
   me: 'ME',
-  my: 'ME',
-  mine: 'ME',
+  my: 'MY',
+  mine: 'MY',
   myself: 'ME',
   you: 'YOU',
-  your: 'YOU',
-  yours: 'YOU',
+  your: 'YOUR',
+  yours: 'YOUR',
   yourself: 'YOU',
   we: 'WE',
   us: 'WE',
-  our: 'WE',
-  ours: 'WE',
+  our: 'OUR',
+  ours: 'OUR',
   they: 'THEY',
   them: 'THEY',
   their: 'THEY',
@@ -593,10 +593,10 @@ function translateSingleClause(rawClause, clauseIdx) {
       continue;
     }
 
-    // Track negation
+    // Track negation (preserve NEVER as its own distinct sign while keeping post-verbal negation + head shake)
     if (it.lower === 'not' || it.lower === 'never') {
       hasNegation = true;
-      kept.push({ ...it, role: 'neg', lemma: 'not', mod: null });
+      kept.push({ ...it, role: 'neg', lemma: it.lower, mod: null });
       continue;
     }
     if (it.lower === 'no' && items.length > 1) {
@@ -704,7 +704,7 @@ function translateSingleClause(rawClause, clauseIdx) {
     const nonNeg = ordered.filter((k) => k.role !== 'neg');
     ordered = [...nonNeg, negTokens[0]];
     appliedRules.push('post-verbal-negation + CC22_HEAD_YAW');
-    eduNotes.push('Placed negation NOT at the end of the action with a synchronized head shake.');
+    eduNotes.push(`Placed negation ${negTokens[0].lemma.toUpperCase()} at the end of the action with a synchronized head shake.`);
   }
 
   // Deduplicate adjacent identical glosses and EAT+FOOD mouth-tap cognate doublets
