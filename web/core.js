@@ -5,9 +5,10 @@ import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/libs/meshopt_decoder.module.js';
 import { compileUtterance, signLookup, restingPose, solveArm, handshapeLocals } from './vendor/sign-language.js';
 import { buildStudioAvatarInstance } from './studio_avatar.js';
+import { createExtendedSignLookup } from './everyday_lexicon.js';
 
 export { THREE, compileUtterance, signLookup, restingPose, solveArm, handshapeLocals };
-const lexicalLookup = signLookup();
+const lexicalLookup = createExtendedSignLookup();
 
 export const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
