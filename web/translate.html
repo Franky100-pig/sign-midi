@@ -3,7 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SignMIDI — Live Two-Way Bridge (Preview)</title>
+  <title>SignMIDI — Live English ↔ ASL Bridge</title>
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.min.js" } }
+  </script>
   <style>
     :root {
       --bg: #0e1117; --panel: #161b24; --panel-2: #1d2430; --border: #2b3444;
@@ -34,37 +37,41 @@
     button, a.btn { appearance: none; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); border-radius: 8px; padding: 8px 13px; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; transition: border-color .15s, background .15s; }
     button:hover, a.btn:hover { border-color: var(--blue); }
     button.primary, a.btn.primary { background: var(--blue); border-color: var(--blue); color: #08111f; }
-    button.teal-btn { background: rgba(63, 208, 201, .16); border-color: var(--teal); color: var(--teal); }
+    button.teal-btn, a.btn.teal-btn { background: rgba(63, 208, 201, .16); border-color: var(--teal); color: var(--teal); }
+    button.mic-btn.listening { background: rgba(255, 107, 107, .20); border-color: var(--danger); color: #ffcccc; animation: pulseMic 1.2s infinite; }
     button.ghost-disabled { opacity: .68; border-style: dashed; }
+    @keyframes pulseMic { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 107, 107, .35); } 50% { box-shadow: 0 0 0 6px rgba(255, 107, 107, 0); } }
 
-    main { max-width: 1360px; margin: 0 auto; padding: 16px 20px 32px; display: flex; flex-direction: column; gap: 16px; }
-
-    .scaffold-notice { background: linear-gradient(90deg, rgba(76, 154, 255, .11), rgba(176, 136, 255, .11)); border: 1px solid rgba(76, 154, 255, .36); border-radius: 12px; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
-    .scaffold-pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; background: rgba(255, 157, 76, .18); color: var(--orange); border: 1px solid rgba(255, 157, 76, .45); margin-right: 8px; }
+    main { max-width: 1400px; margin: 0 auto; padding: 16px 20px 32px; display: flex; flex-direction: column; gap: 14px; }
 
     .top-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
     .dir-tabs { display: inline-flex; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 4px; gap: 4px; flex-wrap: wrap; }
     .dir-tab { border: none; background: transparent; color: var(--muted); border-radius: 7px; padding: 7px 13px; font-size: 13px; font-weight: 600; cursor: pointer; }
     .dir-tab.active { background: var(--panel-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--blue); }
 
-    .bridge-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+    .bridge-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 18px; align-items: start; }
     .bridge-grid[data-focus="en2asl"] #panel-slr { display: none; }
-    .bridge-grid[data-focus="en2asl"] { grid-template-columns: 1fr; max-width: 860px; margin: 0 auto; width: 100%; }
+    .bridge-grid[data-focus="en2asl"] { grid-template-columns: 1fr; max-width: 980px; margin: 0 auto; width: 100%; }
     .bridge-grid[data-focus="slr2en"] #panel-en2asl { display: none; }
     .bridge-grid[data-focus="slr2en"] { grid-template-columns: 1fr; max-width: 860px; margin: 0 auto; width: 100%; }
 
     .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
-    .card-head { padding: 13px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .dir-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--teal); }
+    .card-head { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .dir-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); }
     .dir-dot.cam { background: var(--orange); }
     .card-title { font-weight: 700; font-size: 14.5px; }
-    .status-tag { margin-left: auto; font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); }
-    .card-body { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+    .status-tag { margin-left: auto; font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); font-weight: 600; }
+    .status-tag.live { background: rgba(90, 216, 154, .14); border-color: rgba(90, 216, 154, .45); color: var(--green); }
+    .card-body { padding: 15px 16px; display: flex; flex-direction: column; gap: 13px; }
 
-    .input-wrap { display: flex; flex-direction: column; gap: 8px; }
-    .field-lbl { font-size: 12.5px; font-weight: 600; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
-    textarea.en-box { width: 100%; min-height: 78px; resize: vertical; background: #10151e; color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; outline: none; }
+    .input-wrap { display: flex; flex-direction: column; gap: 7px; }
+    .field-lbl { font-size: 12.5px; font-weight: 600; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    textarea.en-box { width: 100%; min-height: 68px; resize: vertical; background: #10151e; color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font: 14.5px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; outline: none; }
     textarea.en-box:focus { border-color: var(--blue); }
+    textarea.en-box.invalid { border-color: var(--danger); background: rgba(255, 107, 107, .06); }
+
+    .err-banner { display: none; font-size: 12.5px; color: #ffbcbc; background: rgba(255, 107, 107, .12); border: 1px solid rgba(255, 107, 107, .42); border-radius: 8px; padding: 8px 11px; }
+    .err-banner.show { display: block; }
 
     .chip-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
     .sample-chip { border: 1px solid var(--border); background: var(--panel-2); color: var(--text); border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 500; cursor: pointer; }
@@ -72,18 +79,46 @@
 
     .action-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
+    /* Live 3D Signer Stage inside Left Panel */
+    .signer-box { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: #10151e; display: flex; flex-direction: column; }
+    .stage-3d { height: 350px; position: relative; }
+    .bridge-grid[data-focus="en2asl"] .stage-3d { height: 420px; }
+    .stage-3d canvas { display: block; width: 100%; height: 100%; }
+    .loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; pointer-events: none; }
+    .stage-badge { position: absolute; left: 12px; top: 12px; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 8px; background: rgba(14, 20, 30, .85); border: 1px solid rgba(255, 255, 255, .14); backdrop-filter: blur(4px); font-size: 13px; font-weight: 700; pointer-events: none; }
+    .stage-badge .sym-meta { color: var(--muted); font: 11px ui-monospace, monospace; font-weight: 400; }
+    .smid-pill { position: absolute; right: 12px; top: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(14, 20, 30, .82); border: 1px solid var(--border); font: 600 11.5px ui-monospace, monospace; color: var(--orange); pointer-events: none; }
+
+    .stage-transport { display: flex; align-items: center; gap: 7px; padding: 9px 12px; border-top: 1px solid var(--border); background: var(--panel); flex-wrap: wrap; }
+    .step-btn { padding: 6px 9px; font: 600 12px ui-monospace, monospace; }
+    .speed-ctrl { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 3px 7px; border-radius: 8px; background: #10151e; border: 1px solid var(--border); }
+    .speed-lbl { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+    .speed-pill { padding: 4px 8px; border-radius: 6px; font: 600 11.5px ui-monospace, monospace; background: var(--panel-2); color: var(--muted); border: 1px solid transparent; cursor: pointer; min-height: 28px !important; }
+    .speed-pill:hover { color: var(--text); border-color: var(--blue); }
+    .speed-pill.active { background: rgba(63, 208, 201, .18); color: var(--teal); border-color: var(--teal); }
+    #en-rate { width: 74px; accent-color: var(--teal); cursor: pointer; }
+    .speed-val { font: 700 11.5px ui-monospace, monospace; color: var(--teal); min-width: 38px; text-align: right; }
+    #en-scrub { flex: 1; min-width: 90px; accent-color: var(--blue); cursor: pointer; }
+    #en-clock { font: 12px ui-monospace, monospace; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 82px; text-align: right; }
+
+    /* Grammar Bridge Explanation & Clickable Word Jump Pills */
     .grammar-bridge { background: #111620; border: 1px solid var(--border); border-radius: 11px; padding: 13px 14px; display: flex; flex-direction: column; gap: 10px; }
-    .gb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--teal); font-weight: 700; text-transform: uppercase; letter-spacing: .35px; }
+    .gb-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--teal); font-weight: 700; text-transform: uppercase; letter-spacing: .35px; }
+    .src-words-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--muted); padding-bottom: 4px; border-bottom: 1px dashed #242e3e; }
+    .src-words-line .sw { color: var(--text); padding: 1px 5px; border-radius: 4px; }
+    .src-words-line .sw.omitted { text-decoration: line-through; color: #6e7b90; background: rgba(255, 107, 107, .08); }
     .gloss-tokens { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
-    .g-tok { background: var(--panel-2); border: 1px solid rgba(63, 208, 201, .4); color: var(--text); padding: 6px 11px; border-radius: 8px; font: 700 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .g-tok-btn { background: var(--panel-2); border: 1px solid rgba(63, 208, 201, .42); color: var(--text); padding: 6px 12px; border-radius: 8px; font: 700 13px ui-monospace, SFMono-Regular, Menlo, monospace; cursor: pointer; transition: all .14s; min-height: 34px !important; }
+    .g-tok-btn:hover { border-color: var(--blue); }
+    .g-tok-btn.active { background: var(--orange); border-color: var(--orange); color: #08111f; transform: translateY(-1px); box-shadow: 0 3px 10px rgba(255, 157, 76, .26); }
+    .g-tok-btn .sp-tag { font-size: 10px; font-weight: 600; opacity: .78; margin-left: 4px; }
     .g-arrow { color: var(--muted); font-weight: 700; }
-    .face-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 157, 76, .14); border: 1px solid rgba(255, 157, 76, .42); color: var(--orange); font-size: 12px; font-weight: 600; }
-    .gb-why { font-size: 13px; color: #c7d4e6; line-height: 1.5; }
-    .rule-trace { font: 11.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--purple); background: #0c1018; border: 1px solid #242d3d; border-radius: 8px; padding: 8px 10px; }
+    .face-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 157, 76, .14); border: 1px solid rgba(255, 157, 76, .42); color: var(--orange); font-size: 12px; font-weight: 600; text-transform: none; letter-spacing: 0; }
+    .gb-why-list { margin: 0; padding-left: 18px; font-size: 13px; color: #c7d4e6; line-height: 1.55; display: flex; flex-direction: column; gap: 3px; }
+    .rule-trace { font: 11.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--purple); background: #0c1018; border: 1px solid #242d3d; border-radius: 8px; padding: 8px 10px; word-break: break-word; }
 
     .stage-placeholder { height: 220px; border-radius: 11px; border: 1px dashed #364358; background: radial-gradient(circle at 50% 38%, #1a2332, #10151e 78%); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 18px; gap: 8px; position: relative; }
-    .stage-placeholder svg { width: 54px; height: 54px; stroke: var(--teal); opacity: .88; }
-    .stage-placeholder.cam-stage svg { stroke: var(--orange); }
+    .stage-placeholder svg { width: 52px; height: 52px; stroke: var(--orange); opacity: .88; }
     .privacy-pill { position: absolute; top: 10px; right: 10px; font-size: 11px; font-weight: 600; padding: 4px 9px; border-radius: 999px; background: rgba(90, 216, 154, .13); border: 1px solid rgba(90, 216, 154, .4); color: var(--green); }
 
     .out-box { background: #111620; border: 1px solid var(--border); border-radius: 11px; padding: 13px 14px; display: flex; flex-direction: column; gap: 8px; }
@@ -94,14 +129,14 @@
     .slot-item b { display: block; color: var(--text); margin-bottom: 2px; font-size: 12.5px; }
     .slot-item span { color: var(--muted); font-size: 11.5px; }
 
-    .toast-note { font-size: 12.5px; color: #b9f3e4; background: rgba(63, 208, 201, .11); border: 1px solid rgba(63, 208, 201, .35); border-radius: 8px; padding: 8px 11px; display: none; }
+    .toast-note { font-size: 12.5px; color: #b9f3e4; background: rgba(63, 208, 201, .11); border: 1px solid rgba(63, 208, 201, .35); border-radius: 8px; padding: 7px 11px; display: none; }
     .toast-note.show { display: block; }
 
     body[data-ui="education"] .expert-only { display: none !important; }
     body[data-ui="expert"] .edu-only { display: none !important; }
     body[data-ui="education"] button, body[data-ui="education"] a.btn { min-height: 36px; }
 
-    @media (max-width: 980px) {
+    @media (max-width: 1060px) {
       .bridge-grid { grid-template-columns: 1fr; }
       .slot-list { grid-template-columns: 1fr; }
     }
@@ -109,15 +144,15 @@
 </head>
 <body data-ui="education">
   <div class="expert-banner expert-only" role="region" aria-label="Education mode guidance">
-    <span><b>Not sure what all these technical pipelines and model slots mean?</b> Switch to <b>Education Mode</b> for a clean, easy-to-follow communication workspace!</span>
+    <span><b>Not sure what all these technical grammar rules and byte metrics mean?</b> Switch to <b>Education Mode</b> for a clean, distraction-free English-to-ASL workspace!</span>
     <button type="button" id="banner-to-edu">Switch to Education Mode</button>
   </div>
 
   <header>
     <div>
-      <h1><span>SignMIDI</span> · <span id="hdr-title">Live Two-Way Bridge</span></h1>
-      <div class="sub edu-only">Everyday two-way communication &amp; learning between English speakers and ASL signers.</div>
-      <div class="sub expert-only">Bidirectional Spoken/Written English ↔ SignMIDI (.smid) ↔ On-Device MediaPipe + ONNX SLR workspace scaffold</div>
+      <h1><span>SignMIDI</span> · <span id="hdr-title">Live English ↔ ASL Bridge</span></h1>
+      <div class="sub edu-only">Type or speak everyday English on the left to watch natural 3D ASL signing and learn how ASL orders meaning.</div>
+      <div class="sub expert-only">Guarded English → ASL syntactic reorderer (ZurichNLP MIT rules + 90-sign extended anatomical lexicon + live .smid compiler)</div>
     </div>
     <div class="spacer"></div>
     <nav>
@@ -129,112 +164,114 @@
     </nav>
     <div class="mode-switch-pill" role="group" aria-label="View mode">
       <button type="button" id="ui-edu" class="active" title="Clean everyday communication &amp; learning view">Education</button>
-      <button type="button" id="ui-exp" title="Show open-source model slots, grammar rule traces &amp; .smid channel mappings">Expert</button>
+      <button type="button" id="ui-exp" title="Show linguistic rule traces, .smid packet bytes &amp; model pipeline slots">Expert</button>
     </div>
   </header>
 
   <main>
-    <section class="scaffold-notice" aria-label="Workspace preview status">
-      <div>
-        <span class="scaffold-pill">Preview Scaffold</span>
-        <span class="edu-only"><b>Two-Way Bridge Layout Ready:</b> Click any sample phrase below to preview how English converts into ASL word order (left) and how camera sign recognition speaks back in English (right). Live automatic engines plug in next!</span>
-        <span class="expert-only"><b>Phase 1 UI Scaffold:</b> Layout &amp; data contracts staged for Phase 2 (<code>compromise</code> + ZurichNLP MIT glosser + StudioGalt CC0 lazy mocap) and Phase 3–4 (<code>@mediapipe/tasks-vision</code> + <code>onnxruntime-web</code> GISLR 250-sign &amp; ASLFR models).</span>
-      </div>
-      <a class="btn expert-only" href="https://github.com/Franky100-pig/sign-midi/blob/main/docs/BIDIRECTIONAL_BRIDGE_PLAN.md" target="_blank">Read Architecture Spec ↗</a>
-    </section>
-
     <div class="top-controls">
       <div class="dir-tabs" role="tablist" aria-label="Communication direction">
-        <button type="button" class="dir-tab active" data-dir="both" id="tab-both">Two-Way Split View</button>
-        <button type="button" class="dir-tab" data-dir="en2asl" id="tab-en2asl">English / Voice → ASL Sign</button>
-        <button type="button" class="dir-tab" data-dir="slr2en" id="tab-slr2en">Camera Sign → English &amp; Voice</button>
+        <button type="button" class="dir-tab active" data-dir="en2asl" id="tab-en2asl">English / Voice → 3D ASL (Live)</button>
+        <button type="button" class="dir-tab" data-dir="both" id="tab-both">Two-Way Split View</button>
+        <button type="button" class="dir-tab" data-dir="slr2en" id="tab-slr2en">Camera Sign → English (Next Phase)</button>
       </div>
       <div id="bridge-toast" class="toast-note" role="status" aria-live="polite"></div>
     </div>
 
-    <div class="bridge-grid" id="bridge-grid" data-focus="both">
-      <!-- Direction A: English / Speech -> 3D ASL -->
+    <div class="bridge-grid" id="bridge-grid" data-focus="en2asl">
+      <!-- Direction A (LIVE): Everyday English Text / Speech -> 3D ASL -->
       <section class="card" id="panel-en2asl" aria-labelledby="title-en2asl">
         <div class="card-head">
           <span class="dir-dot"></span>
-          <span class="card-title" id="title-en2asl">Hearing → Deaf · Type or Speak English</span>
-          <span class="status-tag" id="tag-en2asl">Phase 2 Slot</span>
+          <span class="card-title" id="title-en2asl">Hearing → Deaf · Everyday English or Voice to 3D ASL</span>
+          <span class="status-tag live" id="tag-en2asl">Live · Instant Local</span>
         </div>
         <div class="card-body">
           <div class="input-wrap">
             <div class="field-lbl">
-              <label for="en-input">Everyday English Sentence</label>
-              <span class="expert-only">Parser slot: compromise (MIT) + ZurichNLP ASL rules (MIT)</span>
+              <label for="en-input" id="lbl-en-input">Type or Speak an Everyday English Sentence</label>
+              <span class="expert-only" id="lex-coverage-stat">90+ anatomical/mocap ASL signs + auto #FINGERSPELL fallback</span>
             </div>
-            <textarea id="en-input" class="en-box" placeholder="Type a short everyday sentence, e.g., Where are you going?">Where are you going?</textarea>
+            <textarea id="en-input" class="en-box" placeholder="e.g. Where are you going tomorrow?   or   I'm sorry, please say that again slowly.">Where are you going tomorrow?</textarea>
+            <div id="en-error" class="err-banner" role="alert"></div>
           </div>
 
           <div class="chip-row" id="en-samples">
-            <span>Sample phrases:</span>
+            <span>Try everyday English:</span>
           </div>
 
           <div class="action-bar">
-            <button type="button" class="primary" id="btn-preview-gloss">Preview ASL Word Order</button>
-            <button type="button" class="ghost-disabled" id="btn-mic-stub" title="Browser Web Speech microphone input plugs in during Phase 2">Speak English (Phase 2)</button>
-            <a class="btn teal-btn" id="btn-open-studio" href="./index.html?seq=YOU%20-%3E%20GO%20-%3E%20WHERE%3F">Play on 3D Signer in Studio ↗</a>
+            <button type="button" class="primary" id="btn-translate-sign">Translate &amp; Sign in 3D</button>
+            <button type="button" class="mic-btn" id="btn-mic" title="Speak English using your browser microphone">Speak English (Mic)</button>
+            <a class="btn teal-btn" id="btn-open-studio" href="./index.html?seq=TOMORROW%20-%3E%20YOU%20-%3E%20GO%20-%3E%20WHERE%3F">Open in Studio ↗</a>
+            <button type="button" class="expert-only" id="btn-dl-smid">Download .smid</button>
           </div>
 
-          <div class="grammar-bridge" aria-live="polite">
+          <!-- Live Embedded 3D Studio-Clay Signer Stage -->
+          <div class="signer-box" aria-label="3D ASL Signer Stage">
+            <div class="stage-3d" id="en-stage">
+              <div class="loading" id="en-load">Loading 3D ASL signer…</div>
+              <div class="stage-badge" id="en-stage-badge">
+                <span id="en-now-gloss">—</span>
+                <span class="sym-meta expert-only" id="en-now-meta">compiling…</span>
+              </div>
+              <div class="smid-pill expert-only" id="en-smid-bytes">— B .smid</div>
+            </div>
+            <div class="stage-transport">
+              <button type="button" class="primary" id="en-play" title="Play / Pause (Space)">Pause</button>
+              <button type="button" class="step-btn" id="en-prev-step" title="Step back 80 ms (Left Arrow)">‹ Step</button>
+              <button type="button" class="step-btn" id="en-next-step" title="Step forward 80 ms (Right Arrow)">Step ›</button>
+              <div class="speed-ctrl" role="group" aria-label="Playback speed">
+                <span class="speed-lbl">Speed:</span>
+                <button type="button" class="speed-pill" data-speed="0.25">0.25×</button>
+                <button type="button" class="speed-pill" data-speed="0.5">0.5×</button>
+                <button type="button" class="speed-pill active" data-speed="0.75">0.75×</button>
+                <button type="button" class="speed-pill" data-speed="1">1×</button>
+                <button type="button" class="speed-pill" data-speed="1.25">1.25×</button>
+                <input id="en-rate" type="range" min="0.20" max="1.50" step="0.05" value="0.75" aria-label="Fine playback speed" />
+                <span class="speed-val" id="en-rate-val">0.75×</span>
+              </div>
+              <input id="en-scrub" type="range" min="0" max="1000" value="0" aria-label="Timeline position" />
+              <span id="en-clock">0.00 / 0.00s</span>
+            </div>
+          </div>
+
+          <!-- Grammar Bridge Card: Strikethrough Source + Clickable ASL Sign Pills + Plain-English Why -->
+          <div class="grammar-bridge" id="grammar-bridge" aria-live="polite">
             <div class="gb-head">
-              <span id="gb-title">Grammar Bridge · How ASL Orders This Meaning</span>
+              <span id="gb-title">Grammar Bridge · Click Any Sign Below to Jump</span>
               <span class="face-pill" id="gb-face">Furrowed Brows (Wh-Question)</span>
             </div>
+            <div class="src-words-line" id="gb-source-words" title="Crossed-out English helper words are naturally omitted in ASL"></div>
             <div class="gloss-tokens" id="gb-tokens"></div>
-            <div class="gb-why" id="gb-why"></div>
+            <ul class="gb-why-list" id="gb-why-list"></ul>
             <div class="rule-trace expert-only" id="gb-trace"></div>
-          </div>
-
-          <div class="stage-placeholder">
-            <svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="6" r="3"></circle>
-              <path d="M6 20v-2a6 6 0 0 1 12 0v2"></path>
-              <path d="M4 13l3-2 2 2"></path>
-              <path d="M20 13l-3-2-2 2"></path>
-            </svg>
-            <div><b>Embedded 3D ASL Signer Stage (Plugs In Next)</b></div>
-            <div class="sub">Will stream the SignMIDI Studio-Clay 3D avatar directly inside this panel, backed by StudioGalt CC0 mocap clips &amp; fingerspelling fallback.</div>
-          </div>
-
-          <div class="slot-list expert-only">
-            <div class="slot-item">
-              <b>Grammar &amp; Lemma Engine (MIT)</b>
-              <span><code>compromise</code> POS/lemma + <code>spoken-to-signed-translation</code> time-fronting, copula/article drop &amp; Wh-final rules</span>
-            </div>
-            <div class="slot-item">
-              <b>Motion Lexicon Source (CC0 + Apache-2.0)</b>
-              <span>On-demand StudioGalt Mixamo pose packs (2,100+ signs) + <code>@three-ws/sign-language</code> + <code>.smid</code> CH2/CH3</span>
-            </div>
           </div>
         </div>
       </section>
 
-      <!-- Direction B: Webcam / Video Sign -> English & Speech -->
+      <!-- Direction B (NEXT PHASE): Webcam / Video Sign -> English & Speech -->
       <section class="card" id="panel-slr" aria-labelledby="title-slr">
         <div class="card-head">
           <span class="dir-dot cam"></span>
           <span class="card-title" id="title-slr">Deaf → Hearing · Sign on Camera to Text &amp; Voice</span>
-          <span class="status-tag" id="tag-slr">Phase 3–4 Slot</span>
+          <span class="status-tag" id="tag-slr">Next Step (Phase 3–4)</span>
         </div>
         <div class="card-body">
-          <div class="stage-placeholder cam-stage">
+          <div class="stage-placeholder">
             <span class="privacy-pill">100% On-Device · No Video Uploaded</span>
             <svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="2" y="5" width="14" height="14" rx="2.5"></rect>
               <path d="M16 10l5-3v10l-5-3z"></path>
               <circle cx="9" cy="12" r="2.2"></circle>
             </svg>
-            <div><b>Webcam &amp; Local Video Landmark Stage (Plugs In Next)</b></div>
-            <div class="sub">Real-time hand, upper-body, and eyebrow/head grammar tracking runs locally in your browser via WebGL / WebAssembly.</div>
+            <div><b>Webcam &amp; Video Sign Recognition Stage (Wires Up Next)</b></div>
+            <div class="sub">Local MediaPipe Holistic (543 keypoints + 52 ARKit facial expressions) + ONNX 250-sign classifier will plug into this right-hand stage next.</div>
           </div>
 
           <div class="action-bar">
-            <button type="button" class="ghost-disabled" id="btn-cam-stub">Start Camera (Phase 3)</button>
-            <button type="button" class="ghost-disabled" id="btn-vid-stub">Test Video Clip (Phase 3)</button>
+            <button type="button" class="ghost-disabled" id="btn-cam-stub">Start Camera (Next Phase)</button>
+            <button type="button" class="ghost-disabled" id="btn-vid-stub">Upload Sign Video (Next Phase)</button>
             <button type="button" class="teal-btn" id="btn-tts-preview">Read English Aloud (Preview)</button>
           </div>
 
@@ -244,7 +281,7 @@
 
           <div class="grammar-bridge" aria-live="polite">
             <div class="gb-head">
-              <span>Captured Sign &amp; Facial Grammar Stream (Simulated Preview)</span>
+              <span>Captured Sign &amp; Facial Grammar Stream (Preview)</span>
               <span class="face-pill" id="slr-face">Raised Brows (Yes/No Question)</span>
             </div>
             <div class="gloss-tokens" id="slr-tokens"></div>
@@ -256,8 +293,8 @@
               <span>Reconstructed Everyday English (For Hearing Partner)</span>
               <span class="expert-only">Confidence filter + Non-Manual question/negation fusion</span>
             </div>
-            <div class="en-out-text" id="slr-english">"Hello! Do you want help?"</div>
-            <div class="sub" id="slr-note">Notice how raised eyebrows turn "YOU WANT HELP" into a polite Yes/No question automatically.</div>
+            <div class="en-out-text" id="slr-english">"Do you want help?"</div>
+            <div class="sub" id="slr-note">Raised eyebrows detected on the face rig turn "YOU WANT HELP" into a polite Yes/No question automatically.</div>
           </div>
 
           <div class="slot-list expert-only">
