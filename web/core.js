@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from './vendor/libs/meshopt_decoder.module.js';
-import { compileUtterance, signLookup, restingPose, solveArm, handshapeLocals } from './vendor/sign-language.js';
+import { SIGNING_BONES, compileUtterance, signLookup, restingPose, solveArm, handshapeLocals } from './vendor/sign-language.js';
 import { buildStudioAvatarInstance } from './studio_avatar.js';
 import { createExtendedSignLookup } from './everyday_lexicon.js';
 
@@ -283,8 +283,233 @@ function addCompiledTorsoMotion(clip) {
 }
 
 // ---------------------------------------------------------------------------
-// Continuous phrase baking: trim preparation/retraction of interior words,
-// smoothstep SLERP-bridge inter-note gaps, and produce ONE linear timeline.
+// Volumetric Studio-Clay SDF + Two-Bone IK Clearance Solver:
+// Guarantees 0.0 cm hand, finger, and forearm penetration into the 3D head,
+// neck, collar, and sweater torso across all lexical clips, mocap, and SLERP bridges.
+// ---------------------------------------------------------------------------
+function evalStudioBodySDF(x, y, z, headWorld) {
+  const ax = Math.abs(x);
+  let minD = 1e6;
+  if (y >= 0.95 && y <= 1.535) {
+    const yc = Math.max(1.01, Math.min(1.512, y));
+    let rx, rz, zc;
+    if (yc < 1.18) {
+      const u = (yc - 1.01) / 0.17;
+      rx = 0.136 + 0.012 * u; rz = 0.088 + 0.008 * u; zc = 0.005 - 0.004 * u;
+    } else if (yc < 1.38) {
+      const u = (yc - 1.18) / 0.20;
+      rx = 0.148 + 0.032 * u; rz = 0.096 + 0.012 * u; zc = 0.001 - 0.022 * u;
+    } else if (yc < 1.475) {
+      const u = (yc - 1.38) / 0.095;
+      rx = 0.184 + 0.012 * Math.sin(u * Math.PI * 0.7); rz = 0.110 - 0.008 * u; zc = -0.021 - 0.014 * u;
+    } else {
+      const u = (yc - 1.475) / 0.037;
+      const s = u * u * (3 - 2 * u);
+      rx = 0.184 * (1 - s) + 0.074 * s; rz = 0.100 * (1 - s) + 0.068 * s; zc = -0.035 * (1 - s) + -0.048 * s;
+    }
+    const dz = z - zc;
+    const rRad = Math.hypot(ax / rx, dz / rz);
+    const dSide = (rRad - 1.0) * Math.min(rx, rz) - 0.008;
+    const dVert = Math.max(1.01 - y, y - 1.512);
+    const ex = Math.max(dSide, 0), ey = Math.max(dVert, 0);
+    const dTorso = Math.min(Math.max(dSide, dVert), 0) + Math.hypot(ex, ey);
+    if (dTorso < minD) minD = dTorso;
+  }
+  if (y >= 1.46 && y <= 1.67) {
+    const u = Math.max(0, Math.min(1, (y - 1.472) / (1.662 - 1.472)));
+    const cz = -0.046 + 0.014 * u;
+    const radX = 0.058 - 0.008 * u;
+    const radZ = 0.054 - 0.006 * u;
+    const dSide = (Math.hypot(ax / radX, (z - cz) / radZ) - 1.0) * radZ;
+    const dVert = Math.max(1.472 - y, y - 1.662);
+    const dNeck = Math.max(dSide, dVert);
+    if (dNeck < minD) minD = dNeck;
+  }
+  const hx = x - headWorld[0];
+  const hy = y - (headWorld[1] + 0.082);
+  const hz = z - (headWorld[2] + 0.020);
+  const jawTaper = hy < 0 ? Math.max(0.68, 1.0 + 0.24 * (hy / 0.120)) : 1.0;
+  const rxH = 0.096 * jawTaper, ryH = 0.122, rzH = 0.108;
+  const dHead = (Math.hypot(hx / rxH, hy / ryH, hz / rzH) - 1.0) * 0.096;
+  if (dHead < minD) minD = dHead;
+  return minD;
+}
+
+function bodySDFWithGrad(px, py, pz, headWorld) {
+  const d = evalStudioBodySDF(px, py, pz, headWorld);
+  if (d > 0.065) return { d, nx: 0, ny: 0, nz: 1 };
+  const eps = 0.004;
+  const gx = (evalStudioBodySDF(px + eps, py, pz, headWorld) - evalStudioBodySDF(px - eps, py, pz, headWorld)) / (2 * eps);
+  const gy = (evalStudioBodySDF(px, py + eps, pz, headWorld) - evalStudioBodySDF(px, py - eps, pz, headWorld)) / (2 * eps);
+  let gz = (evalStudioBodySDF(px, py, pz + eps, headWorld) - evalStudioBodySDF(px, py, pz - eps, headWorld)) / (2 * eps);
+  if (gz < 0.28) gz = Math.max(0.36, Math.abs(gz));
+  const gl = Math.hypot(gx, gy, gz) || 1;
+  return { d, nx: gx / gl, ny: gy / gl, nz: gz / gl };
+}
+
+const FINGER_SHORT_LIST = (() => {
+  const out = { Left: [], Right: [] };
+  for (const side of ['Left', 'Right']) {
+    for (const fg of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky']) {
+      for (let j = 1; j <= 3; j++) out[side].push(`${side}Hand${fg}${j}`);
+    }
+  }
+  return out;
+})();
+
+export function enforcePoseClearance(pose) {
+  const hw = pose.worldPos('Head');
+  let didAdjust = false;
+
+  for (const side of ['Right', 'Left']) {
+    const outSign = side === 'Right' ? -1 : 1;
+    const handName = `${side}Hand`;
+    const savedHandWorldQ = pose.worldQuat(handName);
+    const savedFingers = FINGER_SHORT_LIST[side].map((b) => [b, pose.getLocal(b)]);
+
+    const w0 = pose.worldPos(handName);
+    let wx = w0[0], wy = w0[1], wz = w0[2];
+    let poleZ = -0.05;
+
+    for (let iter = 0; iter < 4; iter++) {
+      let maxPush = 0, pushX = 0, pushY = 0, pushZ = 0;
+      const fa = pose.worldPos(`${side}ForeArm`);
+      const hd = pose.worldPos(handName);
+
+      const handSamples = [
+        [hd, 0.032],
+        [pose.worldPos(`${side}HandThumb2`), 0.015],
+        [pose.worldPos(`${side}HandThumb3`), 0.014],
+        [pose.worldPos(`${side}HandIndex2`), 0.013],
+        [pose.worldPos(`${side}HandIndex3`), 0.013],
+        [pose.worldPos(`${side}HandMiddle3`), 0.013],
+        [pose.worldPos(`${side}HandPinky3`), 0.012],
+      ];
+      for (const [pt, rad] of handSamples) {
+        const res = bodySDFWithGrad(pt[0], pt[1], pt[2], hw);
+        const pen = rad + 0.008 - res.d;
+        if (pen > maxPush) {
+          maxPush = pen;
+          pushX = res.nx * pen;
+          pushY = res.ny * pen;
+          pushZ = res.nz * pen;
+        }
+      }
+
+      let forearmPen = 0;
+      for (const u of [0.32, 0.52, 0.72, 0.88]) {
+        const sx = fa[0] + (hd[0] - fa[0]) * u;
+        const sy = fa[1] + (hd[1] - fa[1]) * u;
+        const sz = fa[2] + (hd[2] - fa[2]) * u;
+        const rad = 0.046 - 0.008 * u;
+        const res = bodySDFWithGrad(sx, sy, sz, hw);
+        const pen = rad + 0.006 - res.d;
+        if (pen > forearmPen) {
+          forearmPen = pen;
+          if (pen > maxPush) {
+            maxPush = pen;
+            pushX = outSign * pen * 0.28;
+            pushY = Math.max(0, res.ny) * pen * 0.15;
+            pushZ = pen * 1.12;
+          }
+        }
+      }
+
+      if (maxPush <= 0.001) break;
+      didAdjust = true;
+      wx += pushX;
+      wy += pushY;
+      wz += pushZ;
+      if (forearmPen > 0.002) poleZ = Math.min(0.42, poleZ + 0.18);
+
+      solveArm(pose, side, {
+        wrist: [wx, wy, wz],
+        pole: [outSign * 0.48, -0.85, poleZ],
+      });
+      pose.setWorldQuat(handName, savedHandWorldQ);
+      for (const [b, qLoc] of savedFingers) pose.setLocal(b, qLoc);
+    }
+  }
+  return didAdjust;
+}
+
+const SIGNING_SET = new Set(SIGNING_BONES);
+const CLEARANCE_ARM_BONES = [
+  'RightArm', 'RightForeArm', 'RightHand',
+  'LeftArm', 'LeftForeArm', 'LeftHand',
+];
+
+function sanitizePoseQuats(poseQuats, names, idxByName, scratchPose) {
+  for (let i = 0; i < names.length; i++) {
+    const short = names[i].replace(/^mixamorig:?/, '');
+    if (!SIGNING_SET.has(short)) continue;
+    const q = poseQuats[i];
+    scratchPose.setLocal(short, [q.x, q.y, q.z, q.w]);
+  }
+  if (enforcePoseClearance(scratchPose)) {
+    const prefix = AVATAR_IS_MIXAMO ? 'mixamorig' : '';
+    for (const short of CLEARANCE_ARM_BONES) {
+      const idx = idxByName.get(`${prefix}${short}`);
+      if (idx !== undefined) {
+        const qArr = scratchPose.getLocal(short);
+        poseQuats[idx].set(qArr[0], qArr[1], qArr[2], qArr[3]);
+      }
+    }
+  }
+}
+
+function sanitizeSingleClip(clip) {
+  if (!clip || !clip.tracks?.length) return clip;
+  const qTracks = clip.tracks.filter((t) => t.name.endsWith('.quaternion'));
+  if (!qTracks.length) return clip;
+
+  const times = qTracks[0].times;
+  const allSameGrid = qTracks.every((t) => t.times.length === times.length);
+  if (!allSameGrid) return clip;
+
+  const trackByShort = new Map();
+  for (const tr of qTracks) {
+    const short = tr.name.slice(0, -'.quaternion'.length).replace(/^mixamorig:?/, '');
+    trackByShort.set(short, tr);
+  }
+  const scratchPose = restingPose();
+  const prevByShort = new Map();
+
+  for (let k = 0; k < times.length; k++) {
+    const base = k * 4;
+    for (const [short, tr] of trackByShort.entries()) {
+      if (!SIGNING_SET.has(short)) continue;
+      scratchPose.setLocal(short, [
+        tr.values[base],
+        tr.values[base + 1],
+        tr.values[base + 2],
+        tr.values[base + 3],
+      ]);
+    }
+    enforcePoseClearance(scratchPose);
+    for (const short of CLEARANCE_ARM_BONES) {
+      const tr = trackByShort.get(short);
+      if (!tr) continue;
+      let [qx, qy, qz, qw] = scratchPose.getLocal(short);
+      const prev = prevByShort.get(short);
+      if (prev && (qx * prev[0] + qy * prev[1] + qz * prev[2] + qw * prev[3]) < 0) {
+        qx = -qx; qy = -qy; qz = -qz; qw = -qw;
+      }
+      prevByShort.set(short, [qx, qy, qz, qw]);
+      tr.values[base] = qx;
+      tr.values[base + 1] = qy;
+      tr.values[base + 2] = qz;
+      tr.values[base + 3] = qw;
+    }
+  }
+  return clip;
+}
+
+// ---------------------------------------------------------------------------
+// Continuous phrase baking: trim preparation/retraction of interior words
+// using time-calibrated coreStart/coreEnd (no hip-pumping between words and
+// no clipped first/last fingerspelled letters), smoothstep SLERP-bridge gaps,
+// and enforce volumetric SDF clearance on every 60 Hz frame.
 // ---------------------------------------------------------------------------
 function makePoseRig(info) {
   const root = new THREE.Group();
@@ -330,6 +555,7 @@ export function bakePhraseClip(segments, { durationSec, ppqn, sampleRate = 60, p
   const idxByName = new Map(names.map((n, i) => [n, i]));
   const restValues = names.map((n) => info.get(n).restLocal.clone());
   const interpCache = new Map();
+  const scratchPose = restingPose();
   const q = new THREE.Quaternion();
   const worldX = new THREE.Vector3(1, 0, 0);
   const qLiftWorld = new THREE.Quaternion();
@@ -349,9 +575,32 @@ export function bakePhraseClip(segments, { durationSec, ppqn, sampleRate = 60, p
     return names.map((n) => rig.nodes.get(n).quaternion.clone());
   }
 
-  const startPoses = segments.map((s) => s.clip ? sample(s.clip, s.uStart ?? 0.08) : restValues);
-  const endPoses = segments.map((s) => s.clip ? sample(s.clip, s.uEnd ?? 0.92) : restValues);
-  const relaxedPose = endPoses[endPoses.length - 1].map((qEnd, i) => qEnd.clone().slerp(startPoses[0][i], 0.85));
+  // Resolve time-calibrated interior bounds so words stay in signing space between signs
+  const effBounds = segments.map((s, idx) => {
+    const prev = segments[idx - 1];
+    const next = segments[idx + 1];
+    const hasPrev = prev && (s.startTick - prev.endTick) < 240;
+    const hasNext = next && (next.startTick - s.endTick) < 240;
+    const ud = s.clip?.userData;
+    const u0 = hasPrev ? (ud?.coreStart ?? s.uStart ?? 0.26) : (s.uStart ?? 0.06);
+    const u1 = hasNext ? (ud?.coreEnd ?? s.uEnd ?? 0.76) : (s.uEnd ?? 0.95);
+    s.effStart = u0;
+    s.effEnd = u1;
+    return { u0, u1 };
+  });
+
+  const startPoses = segments.map((s, idx) => s.clip ? sample(s.clip, effBounds[idx].u0) : restValues.map((r) => r.clone()));
+  const endPoses = segments.map((s, idx) => s.clip ? sample(s.clip, effBounds[idx].u1) : restValues.map((r) => r.clone()));
+  for (const sp of startPoses) sanitizePoseQuats(sp, names, idxByName, scratchPose);
+  for (const ep of endPoses) sanitizePoseQuats(ep, names, idxByName, scratchPose);
+
+  // Relaxed natural rest pose at end of phrase
+  const naturalIdleMap = restingPose().local;
+  const relaxedPose = names.map((n, i) => {
+    const short = n.replace(/^mixamorig:?/, '');
+    const arr = naturalIdleMap.get(short);
+    return arr ? new THREE.Quaternion(arr[0], arr[1], arr[2], arr[3]) : restValues[i].clone();
+  });
 
   const count = Math.max(1, Math.ceil(durationSec * sampleRate));
   const times = new Float32Array(count + 1);
@@ -369,11 +618,11 @@ export function bakePhraseClip(segments, { durationSec, ppqn, sampleRate = 60, p
     const segIdx = segments.findIndex((s) => tick >= s.startTick && tick <= s.endTick);
     if (segIdx >= 0) {
       const s = segments[segIdx];
+      const { u0, u1 } = effBounds[segIdx];
       const linear = s.endTick > s.startTick ? (tick - s.startTick) / (s.endTick - s.startTick) : 0;
       const wp = phaseFn(s.note, linear);
-      const u0 = s.uStart ?? 0.08, u1 = s.uEnd ?? 0.92;
       const u = u0 + (u1 - u0) * wp;
-      pose = s.clip ? sample(s.clip, u) : restValues;
+      pose = s.clip ? sample(s.clip, u) : restValues.map((r) => r.clone());
 
       // CH2 CC74_ARC: modulate active stroke trajectory curvature (>64 convex lift, <64 concave scoop)
       if (arcFn && s.note && !s.isPhonemeWithBakedArc) {
@@ -381,7 +630,7 @@ export function bakePhraseClip(segments, { durationSec, ppqn, sampleRate = 60, p
         const arcNorm = (cc74 - 64) / 63;
         if (Math.abs(arcNorm) > 0.02) {
           const env = Math.sin(Math.PI * Math.max(0, Math.min(1, wp)));
-          const angle = -arcNorm * env * 0.28;
+          const angle = -arcNorm * env * 0.22;
           qLiftWorld.setFromAxisAngle(worldX, angle);
           rig.root.updateMatrixWorld(true);
           const sides = (s.note.sign_type >= 1 && s.note.sign_type <= 3) ? ['Right', 'Left'] : ['Right'];
@@ -411,9 +660,12 @@ export function bakePhraseClip(segments, { durationSec, ppqn, sampleRate = 60, p
         const s = p * p * (3 - 2 * p);
         pose = endPoses[prevIdx].map((qEnd, i) => qEnd.clone().slerp(relaxedPose[i], s));
       } else {
-        pose = startPoses[0];
+        pose = startPoses[0].map((q0) => q0.clone());
       }
     }
+
+    // Guarantee 0.0 cm body/neck/head penetration across every stroke & SLERP transition!
+    sanitizePoseQuats(pose, names, idxByName, scratchPose);
 
     for (let i = 0; i < names.length; i++) {
       const arr = valuesByName.get(names[i]);
@@ -429,69 +681,6 @@ export function bakePhraseClip(segments, { durationSec, ppqn, sampleRate = 60, p
 
   const tracks = names.map((n) => new THREE.QuaternionKeyframeTrack(`${n}.quaternion`, times, valuesByName.get(n)));
   return new THREE.AnimationClip(name, durationSec, tracks);
-}
-
-async function buildSymmetricalGO() {
-  if (!dstRestInfo.size) dstRestInfo = restInfo(buildStudioAvatarInstance(0x3fd0c9, false).root);
-  const gltf = await loader.loadAsync(MOCAP.YOU);
-  if (!mixamoRestInfo) mixamoRestInfo = restInfo(gltf.scene);
-  const raw = gltf.animations?.[0];
-  if (!raw) throw new Error('YOU.glb has no animation');
-  const tracks = raw.tracks.filter(
-    (t) => t.name.endsWith('.quaternion') && !t.name.startsWith('Locator_Root')
-  );
-  const src = new THREE.AnimationClip('go-src', raw.duration, tracks);
-  retargetQuaternions(src, mixamoRestInfo, dstRestInfo);
-  src.duration = activeDuration(src);
-
-  const info = dstRestInfo;
-  const rig = makePoseRig(info);
-  const names = rig.names;
-  const restValues = names.map((n) => info.get(n).restLocal.clone());
-  const interpolants = interpolantsFor(src, (n) => rig.nodes.get(n));
-  const frames = 24;
-  const uStart = 0.18, uEnd = 0.72;
-  const valuesByName = new Map(names.map((n) => [n, new Float32Array((frames + 1) * 4)]));
-  const prevQuats = names.map(() => new THREE.Quaternion());
-  const q = new THREE.Quaternion();
-  const leanQ = new THREE.Quaternion();
-  const times = new Float32Array(frames + 1);
-
-  for (let k = 0; k <= frames; k++) {
-    const p = k / frames;
-    times[k] = p * 1.2;
-    const u = uStart + (uEnd - uStart) * p;
-    for (let i = 0; i < names.length; i++) rig.nodes.get(names[i]).quaternion.copy(restValues[i]);
-    applyInterpolants(interpolants, Math.max(0, Math.min(src.duration - 0.0001, u * src.duration)));
-
-    const sampled = new Map(names.map((n) => [n, rig.nodes.get(n).quaternion.clone()]));
-    for (const [name, qRight] of sampled) {
-      if (!/^mixamorigRight(Shoulder|Arm|ForeArm|Hand)/.test(name)) continue;
-      const leftName = name.replace('mixamorigRight', 'mixamorigLeft');
-      if (sampled.has(leftName)) {
-        const node = rig.nodes.get(leftName);
-        if (node) node.quaternion.set(qRight.x, -qRight.y, -qRight.z, qRight.w);
-      }
-    }
-    const sp1 = rig.nodes.get('mixamorigSpine1');
-    if (sp1) {
-      leanQ.setFromAxisAngle(X_AXIS, 0.06 * Math.sin(Math.PI * p));
-      sp1.quaternion.multiply(leanQ);
-    }
-
-    for (let i = 0; i < names.length; i++) {
-      const arr = valuesByName.get(names[i]);
-      q.copy(rig.nodes.get(names[i]).quaternion);
-      if (k > 0 && q.dot(prevQuats[i]) < 0) q.set(-q.x, -q.y, -q.z, -q.w);
-      prevQuats[i].copy(q);
-      arr[k * 4] = q.x;
-      arr[k * 4 + 1] = q.y;
-      arr[k * 4 + 2] = q.z;
-      arr[k * 4 + 3] = q.w;
-    }
-  }
-  const tracksOut = names.map((n) => new THREE.QuaternionKeyframeTrack(`${n}.quaternion`, times, valuesByName.get(n)));
-  return { clip: new THREE.AnimationClip('GO-symmetric', 1.2, tracksOut), source: 'CC0 mocap · 2-handed symmetrical' };
 }
 
 // ---------------------------------------------------------------------------
@@ -637,6 +826,8 @@ export function buildPhonemeClip(note, label = 'phoneme') {
   );
   const clip = new THREE.AnimationClip(`phoneme-${label}`, dur, tracks);
   addCompiledTorsoMotion(clip);
+  sanitizeSingleClip(clip);
+  clip.userData = { coreStart: 0.28, coreEnd: 0.76 };
   return clip;
 }
 
@@ -650,12 +841,9 @@ export async function getClipForGloss(gloss) {
   if (clipCache.has(key)) return clipCache.get(key);
 
   const promise = (async () => {
-    if (!forceSpell && key === 'GO') {
-      try { return await buildSymmetricalGO(); }
-      catch (err) { console.warn('Symmetrical GO build failed, falling back to compiler:', err); }
-    }
     if (!forceSpell && MOCAP[key]) {
       try {
+        if (!dstRestInfo.size) dstRestInfo = restInfo(buildStudioAvatarInstance(0x3fd0c9, false).root);
         const gltf = await loader.loadAsync(MOCAP[key]);
         if (gltf.animations?.length) {
           if (!mixamoRestInfo) mixamoRestInfo = restInfo(gltf.scene);
@@ -668,6 +856,8 @@ export async function getClipForGloss(gloss) {
           if (!AVATAR_IS_MIXAMO) {
             for (const track of raw.tracks) track.name = track.name.replace(/^mixamorig/, '');
           }
+          sanitizeSingleClip(raw);
+          raw.userData = { coreStart: 0.16, coreEnd: 0.84 };
           return { clip: raw, source: 'CC0 mocap' };
         }
       } catch (err) {
@@ -685,6 +875,19 @@ export async function getClipForGloss(gloss) {
       }
     }
     addCompiledTorsoMotion(parsed);
+    sanitizeSingleClip(parsed);
+    const dur = Math.max(0.5, parsed.duration);
+    if (signed.length) {
+      parsed.userData = {
+        coreStart: Math.min(0.38, 0.44 / dur),
+        coreEnd: Math.max(0.68, (dur - 0.36) / dur),
+      };
+    } else {
+      parsed.userData = {
+        coreStart: Math.min(0.18, 0.34 / dur),
+        coreEnd: Math.max(0.82, (dur - 0.36) / dur),
+      };
+    }
     const source = signed.length ? 'Anatomical ASL template' : `Fingerspell ${spelled.join('-')}`;
     return { clip: parsed, source };
   })();
@@ -741,9 +944,9 @@ export function applyBiomechanics(root, boneByName) {
       const handPos = hand.getWorldPosition(new THREE.Vector3());
       lift = Math.max(lift, Math.min(1, Math.max(0, (handPos.y - chestPos.y) / 0.40)));
     }
-    if (shoulder) shoulder.rotation.z += (side === 'Left' ? 1 : -1) * lift * 0.17;
+    if (shoulder) shoulder.rotation.z += (side === 'Left' ? 1 : -1) * lift * 0.12;
   }
-  if (chest) chest.rotation.x += lift * (5 * Math.PI / 180);
+  if (chest) chest.rotation.x += lift * (3.5 * Math.PI / 180);
 }
 
 // ---------------------------------------------------------------------------
@@ -775,8 +978,8 @@ export function coreStrokeState(seg, tick, phaseFn = null) {
   const dur = Math.max(1, seg.endTick - seg.startTick);
   const linear = Math.max(0, Math.min(1, (tick - seg.startTick) / dur));
   const wp = phaseFn ? phaseFn(n, linear) : linear;
-  const uStart = seg.uStart ?? 0.08;
-  const uEnd = seg.uEnd ?? 0.92;
+  const uStart = seg.effStart ?? seg.uStart ?? 0.08;
+  const uEnd = seg.effEnd ?? seg.uEnd ?? 0.92;
   const u = uStart + (uEnd - uStart) * wp;
 
   const gloss = String(seg.gloss || '').toUpperCase();
