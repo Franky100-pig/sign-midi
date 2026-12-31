@@ -1,5 +1,6 @@
 import { THREE, MOCAP, encodeSMID, parseSMID, getClipForNote, createAvatar, bakePhraseClip, coreStrokeState } from './core.js';
 import { compileSequenceText, SEQUENCE_PRESETS } from './sequence_parser.js';
+import { translateEnglishToASL } from './english_to_asl.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -495,6 +496,22 @@ function runStudioSequence(text) {
     seqInputEl.classList.add('invalid');
     seqFeedbackEl.className = 'seq-msg err';
     seqFeedbackEl.textContent = err.message;
+    if (text && !text.includes('->') && !text.includes('{') && /\s/.test(text.trim())) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.style.marginLeft = '10px';
+      btn.style.padding = '3px 9px';
+      btn.style.fontSize = '12px';
+      btn.textContent = 'Translate English → ASL';
+      btn.onclick = () => {
+        try {
+          const res = translateEnglishToASL(text);
+          seqInputEl.value = res.sequenceText;
+          runStudioSequence(res.sequenceText);
+        } catch {}
+      };
+      seqFeedbackEl.appendChild(btn);
+    }
   }
 }
 
