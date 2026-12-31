@@ -1,56 +1,17 @@
-// Two-Way Sign & Speech Bridge — Phase 1 Interactive Workspace Scaffold.
-// Tomorrow's Phase 2–4 modules (`english_to_asl.js`, MediaPipe Tasks Vision,
-// and ONNX Runtime Web GISLR/ASLFR) plug directly into the slots wired below.
+// SignMIDI Live Bridge — Direction A (Live English / Voice -> 3D ASL) + Direction B Preview
+import {
+  bakePhraseClip,
+  coreStrokeState,
+  createAvatar,
+  encodeSMID,
+  getClipForNote,
+} from './core.js';
+import {
+  EVERYDAY_ENGLISH_SAMPLES,
+  translateEnglishToASL,
+} from './english_to_asl.js';
 
 const $ = (id) => document.getElementById(id);
-
-const EN_TO_ASL_SAMPLES = [
-  {
-    label: 'Where are you going?',
-    english: 'Where are you going?',
-    tokens: ['YOU', 'GO', 'WHERE?'],
-    studioSeq: 'YOU -> GO -> WHERE?',
-    face: 'Furrowed Brows (Wh-Question)',
-    why: 'ASL drops the helper verb "are", converts "going" to its root sign GO, and moves the Wh-question word WHERE to the end with furrowed eyebrows.',
-    trace: 'Rules: [drop AUX: are] -> [lemmatize: going => GO] -> [wh-final: WHERE] + CH3 CC21_BROW_FURROW=118',
-  },
-  {
-    label: 'Nice to meet you!',
-    english: 'Nice to meet you!',
-    tokens: ['HELLO', 'NICE', 'MEET', 'YOU'],
-    studioSeq: 'HELLO [warm] -> NICE -> MEET -> YOU',
-    face: 'Warm Greeting Expression',
-    why: 'ASL drops the infinitive marker "to" and signs NICE -> MEET -> YOU smoothly in natural Subject-Verb-Object order.',
-    trace: 'Rules: [phrase-idiom / drop PART: to] -> [SVO preserved] + CH2 CC71_TENSION=52 (warm legato)',
-  },
-  {
-    label: 'Please repeat slowly',
-    english: 'Please say that again slowly.',
-    tokens: ['PLEASE', 'AGAIN [slow]'],
-    studioSeq: 'PLEASE [calm] -> AGAIN [slow]',
-    face: 'Polite Calm Expression',
-    why: 'Everyday ASL condenses "say that again" into AGAIN and expresses "slowly" directly through a calmer movement speed rather than a separate filler word.',
-    trace: 'Rules: [idiom: say again => AGAIN] -> [manner-adverb: slowly => CC11=44, CC71=38]',
-  },
-  {
-    label: 'Do you want help?',
-    english: 'Do you want help?',
-    tokens: ['YOU', 'WANT', 'HELP?'],
-    studioSeq: 'YOU -> WANT -> HELP?',
-    face: 'Raised Brows (Yes/No Question)',
-    why: 'ASL drops "Do" and keeps Subject-Verb-Object order — raising the eyebrows is what turns the statement into a Yes/No question.',
-    trace: 'Rules: [drop do-support: Do] -> [SVO preserved] + CH3 CC20_BROW_RAISE=114',
-  },
-  {
-    label: "I don't know",
-    english: "I don't know.",
-    tokens: ['ME', 'KNOW', 'NO'],
-    studioSeq: 'ME -> KNOW -> NO [shake]',
-    face: 'Gentle Head Shake (Negation)',
-    why: 'First-person "I" maps to pointing at yourself (ME), "do" is omitted, and negation is placed after the verb with a synchronized head shake.',
-    trace: 'Rules: [expand contraction: do not] -> [drop AUX: do] -> [pronoun: I => ME] -> [negation-final: NO] + CH3 CC22_HEAD_YAW shake',
-  },
-];
 
 const SLR_SIMULATED_STREAMS = [
   {
@@ -78,18 +39,30 @@ const SLR_SIMULATED_STREAMS = [
     trace: 'GISLR-250: ME (0.97), NAME (0.93) -> ASLFR CTC Fingerspelling decode: "FRANKY" (conf=0.89)',
   },
   {
-    label: 'ME + KNOW + NO (Head Shake)',
-    tokens: ['ME', 'KNOW', 'NO'],
+    label: 'ME + UNDERSTAND + NOT (Shake)',
+    tokens: ['ME', 'UNDERSTAND', 'NOT'],
     face: 'Head Shake (Negation)',
-    english: '"I do not know."',
-    note: 'Post-verbal negation sign combined with horizontal head yaw oscillation reconstructs negative English phrasing.',
-    trace: 'GISLR-250: ME (0.96), KNOW (0.90), NO (0.94) + Head yaw oscillation detected (CC22_HEAD_YAW)',
+    english: '"I do not understand."',
+    note: 'Post-verbal NOT combined with horizontal head yaw oscillation reconstructs negative English phrasing.',
+    trace: 'GISLR-250: ME (0.96), UNDERSTAND (0.91), NOT (0.94) + Head yaw oscillation detected (CC22_HEAD_YAW)',
   },
 ];
 
 let uiMode = 'education';
-let activeEnIdx = 0;
-let activeSlrIdx = 0;
+let avatar = null;
+let currentTranslation = null;
+let score = null;
+let totalTicks = 960;
+let currentTick = 0;
+let playing = true;
+let playbackRate = 0.75;
+let phraseClip = null;
+let phraseSegments = [];
+let phraseInfo = new Map();
+let warpTables = new Map();
+let bakeGen = 0;
+let speechRec = null;
+let isListening = false;
 
 function showToast(msg) {
   const el = $('bridge-toast');
@@ -100,7 +73,230 @@ function showToast(msg) {
   showToast._timer = setTimeout(() => el.classList.remove('show'), 4200);
 }
 
-function renderTokens(container, tokens) {
+function formatSpeed(v) {
+  return `${v.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1')}×`;
+}
+
+function setPlaybackRate(next, persist = true) {
+  const clamped = Math.max(0.20, Math.min(1.50, Math.round(Number(next) * 20) / 20 || 0.75));
+  playbackRate = clamped;
+  if ($('en-rate')) $('en-rate').value = String(clamped);
+  if ($('en-rate-val')) $('en-rate-val').textContent = formatSpeed(clamped);
+  document.querySelectorAll('.speed-pill[data-speed]').forEach((btn) => {
+    btn.classList.toggle('active', Math.abs(Number(btn.dataset.speed) - clamped) < 0.026);
+  });
+  if (persist) {
+    try { sessionStorage.setItem('signmidi_playback_rate', String(clamped)); } catch {}
+  }
+}
+
+function sampleCC(ccNumber, tick, neutral = 64) {
+  if (!score?.controls) return neutral;
+  const pts = score.controls
+    .filter((c) => c.cc_number === ccNumber)
+    .sort((a, b) => a.tick - b.tick);
+  if (!pts.length) return neutral;
+  if (tick <= pts[0].tick) return pts[0].value;
+  for (let i = 1; i < pts.length; i++) {
+    if (tick <= pts[i].tick) {
+      const span = pts[i].tick - pts[i - 1].tick || 1;
+      const t = (tick - pts[i - 1].tick) / span;
+      return pts[i - 1].value + (pts[i].value - pts[i - 1].value) * t;
+    }
+  }
+  return pts[pts.length - 1].value;
+}
+
+function buildWarpTables() {
+  warpTables = new Map();
+  if (!score?.notes) return;
+  for (const note of score.notes) {
+    const steps = 40;
+    const cum = [0];
+    for (let s = 1; s <= steps; s++) {
+      const t = note.tick_on + (note.duration * s) / steps;
+      const speed = 0.42 + Math.pow(sampleCC(11, t) / 127, 1.2) * 1.25;
+      cum.push(cum[s - 1] + speed);
+    }
+    const sum = cum[steps] || 1;
+    warpTables.set(note, cum.map((v) => v / sum));
+  }
+}
+
+function warpedPhase(note, p) {
+  const table = warpTables.get(note);
+  if (!table) return p;
+  const target = Math.max(0, Math.min(1, p));
+  let k = 0;
+  while (k < table.length - 2 && table[k + 1] < target) k++;
+  const a = table[k], b = table[k + 1] ?? 1;
+  const frac = b > a ? (target - a) / (b - a) : 0;
+  return Math.max(0, Math.min(1, (k + frac) / (table.length - 1)));
+}
+
+function activeNote(tick) {
+  if (!score?.notes) return null;
+  return score.notes.find((n) => n.tick_on <= tick && tick < n.tick_on + n.duration && n.channel === 0) ?? null;
+}
+
+function stepBySeconds(deltaSec) {
+  if (!score || totalTicks <= 0) return;
+  playing = false;
+  if ($('en-play')) $('en-play').textContent = 'Play';
+  const deltaTicks = deltaSec * score.ppqn;
+  currentTick = ((currentTick + deltaTicks) % totalTicks + totalTicks) % totalTicks;
+}
+
+function renderSourceWordsLine(english, droppedWords) {
+  const container = $('gb-source-words');
+  if (!container) return;
+  container.innerHTML = '';
+  const lbl = document.createElement('span');
+  lbl.textContent = 'English:';
+  lbl.style.fontWeight = '600';
+  container.appendChild(lbl);
+
+  const dropPool = droppedWords.map((w) => w.toLowerCase());
+  const words = english.match(/[A-Za-z0-9']+[.!?]?/g) || [english];
+  for (const w of words) {
+    const clean = w.replace(/[.!?]+$/, '').toLowerCase();
+    const dropIdx = dropPool.indexOf(clean);
+    const sp = document.createElement('span');
+    sp.className = 'sw';
+    if (dropIdx !== -1) {
+      sp.classList.add('omitted');
+      sp.title = `"${clean}" is an English helper word omitted in ASL`;
+      dropPool.splice(dropIdx, 1);
+    }
+    sp.textContent = w;
+    container.appendChild(sp);
+  }
+}
+
+function renderInteractiveGlossTokens(tokens) {
+  const container = $('gb-tokens');
+  if (!container) return;
+  container.innerHTML = '';
+  tokens.forEach((tok, idx) => {
+    if (idx > 0) {
+      const arr = document.createElement('span');
+      arr.className = 'g-arrow';
+      arr.textContent = '→';
+      container.appendChild(arr);
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'g-tok-btn';
+    btn.dataset.seg = String(idx);
+    btn.textContent = tok.display;
+    if (tok.sourceType === 'fingerspell') {
+      const tag = document.createElement('span');
+      tag.className = 'sp-tag';
+      tag.textContent = '(spell)';
+      btn.appendChild(tag);
+    }
+    btn.title = `Jump to sign ${idx + 1}: ${tok.display}`;
+    btn.addEventListener('click', () => {
+      const seg = phraseSegments[idx];
+      if (seg) {
+        currentTick = seg.startTick + 1;
+      }
+    });
+    container.appendChild(btn);
+  });
+}
+
+async function rebuildAvatarPhrase(nextScore) {
+  const gen = ++bakeGen;
+  score = nextScore;
+  const maxNote = Math.max(0, ...score.notes.map((n) => n.tick_on + n.duration));
+  const maxCC = Math.max(0, ...score.controls.map((c) => c.tick));
+  totalTicks = Math.max(480, maxNote, maxCC) + 60;
+  currentTick = 0;
+  buildWarpTables();
+
+  const notes = score.notes.filter((n) => n.channel === 0).sort((a, b) => a.tick_on - b.tick_on);
+  const lex = new Map(score.lexicon.map((e) => [e.lex_id, e]));
+  const loaded = await Promise.all(notes.map((n) => getClipForNote(n, lex.get(n.lex_id)?.gloss)));
+  if (gen !== bakeGen) return;
+
+  const segments = notes.map((n, i) => {
+    const gloss = lex.get(n.lex_id)?.gloss ?? 'CUSTOM';
+    const res = loaded[i];
+    const prev = notes[i - 1], next = notes[i + 1];
+    const gapBefore = prev ? n.tick_on - (prev.tick_on + prev.duration) : Infinity;
+    const gapAfter = next ? next.tick_on - (n.tick_on + n.duration) : Infinity;
+    const isMocap = res?.source?.includes('mocap');
+    return {
+      clip: res?.clip ?? null,
+      gloss,
+      source: res?.source ?? 'idle',
+      note: n,
+      startTick: n.tick_on,
+      endTick: n.tick_on + n.duration,
+      uStart: gapBefore < 240 ? 0.22 : (isMocap ? 0.10 : 0.04),
+      uEnd: gapAfter < 240 ? 0.78 : (isMocap ? 0.90 : 0.96),
+    };
+  });
+  phraseSegments = segments;
+  phraseInfo = new Map(segments.map((s) => [s.note, s]));
+  phraseClip = bakePhraseClip(segments, {
+    durationSec: totalTicks / score.ppqn,
+    ppqn: score.ppqn,
+    sampleRate: 60,
+    phaseFn: (note, p) => warpedPhase(note, p),
+    arcFn: (_, tick) => sampleCC(74, tick, 64),
+    name: 'bridge-expressive',
+  });
+  playing = true;
+  if ($('en-play')) $('en-play').textContent = 'Pause';
+}
+
+async function runTranslation(rawText) {
+  const errEl = $('en-error');
+  const boxEl = $('en-input');
+  try {
+    const res = translateEnglishToASL(rawText);
+    currentTranslation = res;
+    boxEl?.classList.remove('invalid');
+    errEl?.classList.remove('show');
+
+    renderSourceWordsLine(res.english, res.droppedWords);
+    renderInteractiveGlossTokens(res.tokens);
+    if ($('gb-face')) $('gb-face').textContent = res.facialCue;
+
+    const whyList = $('gb-why-list');
+    if (whyList) {
+      whyList.innerHTML = '';
+      for (const note of res.eduNotes) {
+        const li = document.createElement('li');
+        li.textContent = note;
+        whyList.appendChild(li);
+      }
+      if (res.spelledCount > 0) {
+        const li = document.createElement('li');
+        li.textContent = `${res.spelledCount === 1 ? '1 word' : `${res.spelledCount} words`} (${res.tokens.filter((t) => t.sourceType === 'fingerspell').map((t) => t.display).join(', ')}) ${res.spelledCount === 1 ? 'is' : 'are'} fingerspelled letter-by-letter.`;
+        whyList.appendChild(li);
+      }
+    }
+
+    if ($('gb-trace')) $('gb-trace').textContent = res.ruleTrace;
+    if ($('en-smid-bytes')) $('en-smid-bytes').textContent = `${res.compiled.byteLen} B .smid`;
+    if ($('btn-open-studio')) {
+      $('btn-open-studio').href = `./index.html?ui=${encodeURIComponent(uiMode)}&seq=${encodeURIComponent(res.sequenceText)}`;
+    }
+
+    await rebuildAvatarPhrase(res.compiled.score);
+  } catch (err) {
+    boxEl?.classList.add('invalid');
+    if (errEl) {
+      errEl.textContent = err.message || 'Could not translate that input.';
+      errEl.classList.add('show');
+    }
+  }
+}
+
+function renderStaticSlrTokens(container, tokens) {
   if (!container) return;
   container.innerHTML = '';
   tokens.forEach((tok, idx) => {
@@ -111,121 +307,19 @@ function renderTokens(container, tokens) {
       container.appendChild(arr);
     }
     const span = document.createElement('span');
-    span.className = 'g-tok';
+    span.className = 'g-tok-btn';
+    span.style.cursor = 'default';
     span.textContent = tok;
     container.appendChild(span);
   });
 }
 
-function previewSimpleHeuristic(rawText) {
-  const trimmed = String(rawText || '').trim();
-  if (!trimmed) return EN_TO_ASL_SAMPLES[0];
-
-  const exact = EN_TO_ASL_SAMPLES.find(
-    (s) => s.english.toLowerCase() === trimmed.toLowerCase()
-  );
-  if (exact) return exact;
-
-  // Lightweight preview fallback before tomorrow's full compromise + ZurichNLP engine plugs in:
-  const isQuestion = trimmed.endsWith('?');
-  const cleaned = trimmed
-    .replace(/[^\w\s']/g, ' ')
-    .split(/\s+/)
-    .filter(Boolean);
-
-  const stop = new Set(['a', 'an', 'the', 'am', 'is', 'are', 'was', 'were', 'do', 'does', 'did', 'to']);
-  const whSet = new Set(['where', 'what', 'who', 'when', 'why', 'how']);
-  const timeSet = new Set(['today', 'tomorrow', 'yesterday', 'now', 'tonight', 'morning', 'night']);
-  const mapWord = {
-    i: 'ME', my: 'ME', me: 'ME',
-    going: 'GO', goes: 'GO', went: 'GO',
-    wants: 'WANT', wanted: 'WANT',
-    helping: 'HELP', helps: 'HELP',
-    learning: 'LEARN', learned: 'LEARN',
-    working: 'WORK', works: 'WORK',
-    meeting: 'MEET',
-    thanks: 'THANK_YOU',
-    repeat: 'AGAIN',
-  };
-
-  const timeFront = [];
-  const whEnd = [];
-  const core = [];
-
-  for (const w of cleaned) {
-    const low = w.toLowerCase();
-    if (low === "don't" || low === "doesn't" || low === 'not') {
-      core.push('NO');
-      continue;
-    }
-    if (low === "i'm") {
-      core.push('ME');
-      continue;
-    }
-    if (stop.has(low)) continue;
-    const norm = mapWord[low] || low.toUpperCase();
-    if (timeSet.has(low)) {
-      timeFront.push(norm);
-    } else if (isQuestion && whSet.has(low)) {
-      whEnd.push(norm);
-    } else {
-      core.push(norm);
-    }
-  }
-
-  const ordered = [...timeFront, ...core, ...whEnd];
-  if (ordered.length === 0) ordered.push('HELLO');
-  if (isQuestion) {
-    ordered[ordered.length - 1] = `${ordered[ordered.length - 1]}?`;
-  }
-
-  const hasWh = whEnd.length > 0;
-  const hasNeg = ordered.includes('NO');
-  const face = hasWh
-    ? 'Furrowed Brows (Wh-Question)'
-    : isQuestion
-      ? 'Raised Brows (Yes/No Question)'
-      : hasNeg
-        ? 'Gentle Head Shake (Negation)'
-        : 'Natural Statement Face';
-
-  return {
-    english: trimmed,
-    tokens: ordered,
-    studioSeq: ordered.join(' -> '),
-    face,
-    why: 'Preview reorder drops English articles/be-verbs, fronts time words, and places Wh-question words at the end. Full vocabulary & idiom rules plug in during Phase 2.',
-    trace: `Scaffold preview -> [${ordered.join(' -> ')}] (Full compromise + ZurichNLP MIT rule engine wires up in Phase 2)`,
-  };
-}
-
-function updateEnPreview(plan) {
-  renderTokens($('gb-tokens'), plan.tokens);
-  if ($('gb-face')) $('gb-face').textContent = plan.face;
-  if ($('gb-why')) $('gb-why').textContent = plan.why;
-  if ($('gb-trace')) $('gb-trace').textContent = plan.trace;
-  if ($('btn-open-studio')) {
-    $('btn-open-studio').href = `./index.html?ui=${encodeURIComponent(uiMode)}&seq=${encodeURIComponent(plan.studioSeq)}`;
-  }
-}
-
-function selectEnSample(idx) {
-  activeEnIdx = idx;
-  const sample = EN_TO_ASL_SAMPLES[idx] || EN_TO_ASL_SAMPLES[0];
-  if ($('en-input')) $('en-input').value = sample.english;
-  document.querySelectorAll('#en-samples .sample-chip').forEach((btn, i) => {
-    btn.classList.toggle('active', i === idx);
-  });
-  updateEnPreview(sample);
-}
-
 function selectSlrSample(idx) {
-  activeSlrIdx = idx;
   const item = SLR_SIMULATED_STREAMS[idx] || SLR_SIMULATED_STREAMS[0];
   document.querySelectorAll('#slr-samples .sample-chip').forEach((btn, i) => {
     btn.classList.toggle('active', i === idx);
   });
-  renderTokens($('slr-tokens'), item.tokens);
+  renderStaticSlrTokens($('slr-tokens'), item.tokens);
   if ($('slr-face')) $('slr-face').textContent = item.face;
   if ($('slr-english')) $('slr-english').textContent = item.english;
   if ($('slr-note')) $('slr-note').textContent = item.note;
@@ -239,65 +333,194 @@ function applyUiMode(mode, persist = true) {
   $('ui-edu')?.classList.toggle('active', isEdu);
   $('ui-exp')?.classList.toggle('exp-active', !isEdu);
 
-  if ($('hdr-title')) $('hdr-title').textContent = isEdu ? 'Live Two-Way Bridge' : 'Bidirectional English ↔ SignMIDI Bridge';
+  if ($('hdr-title')) $('hdr-title').textContent = isEdu ? 'Live English ↔ ASL Bridge' : 'Bidirectional English ↔ SignMIDI Bridge';
   if ($('nav-studio')) $('nav-studio').textContent = isEdu ? 'Studio' : 'Studio (A/B + Piano Roll)';
   if ($('nav-examples')) $('nav-examples').textContent = isEdu ? 'Learn Examples' : 'Worked Examples';
   if ($('nav-symbols')) $('nav-symbols').textContent = isEdu ? 'Hand Explorer' : 'Symbol Lab';
-  if ($('nav-bridge')) $('nav-bridge').textContent = isEdu ? 'Live Bridge' : 'Live Bridge (Preview)';
+  if ($('nav-bridge')) $('nav-bridge').textContent = isEdu ? 'Live Bridge' : 'Live Bridge';
 
-  const currentPlan = previewSimpleHeuristic($('en-input')?.value || '');
-  if ($('btn-open-studio')) {
-    $('btn-open-studio').href = `./index.html?ui=${encodeURIComponent(uiMode)}&seq=${encodeURIComponent(currentPlan.studioSeq)}`;
+  if (currentTranslation && $('btn-open-studio')) {
+    $('btn-open-studio').href = `./index.html?ui=${encodeURIComponent(uiMode)}&seq=${encodeURIComponent(currentTranslation.sequenceText)}`;
   }
 
   if (persist) {
     try { sessionStorage.setItem('signmidi_ui_mode', uiMode); } catch {}
   }
+  requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
 }
 
-function init() {
+function setupSpeechRecognition() {
+  const SpeechCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const micBtn = $('btn-mic');
+  if (!micBtn) return;
+
+  if (!SpeechCtor) {
+    micBtn.addEventListener('click', () => {
+      showToast('Voice dictation requires Chrome, Edge, or Safari (Web Speech API). Typing works in every browser!');
+    });
+    return;
+  }
+
+  speechRec = new SpeechCtor();
+  speechRec.lang = 'en-US';
+  speechRec.continuous = false;
+  speechRec.interimResults = true;
+
+  speechRec.onstart = () => {
+    isListening = true;
+    micBtn.classList.add('listening');
+    micBtn.textContent = 'Listening… (Tap to Stop)';
+    showToast('Listening for English speech…');
+  };
+
+  speechRec.onresult = (event) => {
+    let transcript = '';
+    let isFinal = false;
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      transcript += event.results[i][0].transcript;
+      if (event.results[i].isFinal) isFinal = true;
+    }
+    if ($('en-input') && transcript.trim()) {
+      $('en-input').value = transcript.trim();
+      document.querySelectorAll('#en-samples .sample-chip').forEach((b) => b.classList.remove('active'));
+      if (isFinal) {
+        runTranslation(transcript.trim());
+      }
+    }
+  };
+
+  speechRec.onerror = (event) => {
+    const code = event?.error || 'unknown';
+    if (code !== 'aborted') {
+      showToast(`Microphone status: ${code}. Check browser microphone permission or type directly.`);
+    }
+  };
+
+  speechRec.onend = () => {
+    isListening = false;
+    micBtn.classList.remove('listening');
+    micBtn.textContent = 'Speak English (Mic)';
+  };
+
+  micBtn.addEventListener('click', () => {
+    if (isListening) {
+      speechRec.stop();
+    } else {
+      try {
+        speechRec.start();
+      } catch {
+        speechRec.stop();
+      }
+    }
+  });
+}
+
+async function boot() {
+  // Sample English chips
   const enContainer = $('en-samples');
-  EN_TO_ASL_SAMPLES.forEach((s, idx) => {
+  EVERYDAY_ENGLISH_SAMPLES.forEach((s, idx) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'sample-chip';
+    b.className = 'sample-chip' + (idx === 0 ? ' active' : '');
     b.textContent = s.label;
-    b.addEventListener('click', () => selectEnSample(idx));
+    b.addEventListener('click', () => {
+      document.querySelectorAll('#en-samples .sample-chip').forEach((c, j) => c.classList.toggle('active', j === idx));
+      if ($('en-input')) $('en-input').value = s.text;
+      runTranslation(s.text);
+    });
     enContainer?.appendChild(b);
   });
 
+  // Simulated SLR preview chips (Right panel)
   const slrContainer = $('slr-samples');
   SLR_SIMULATED_STREAMS.forEach((s, idx) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'sample-chip';
+    b.className = 'sample-chip' + (idx === 0 ? ' active' : '');
     b.textContent = s.label;
     b.addEventListener('click', () => selectSlrSample(idx));
     slrContainer?.appendChild(b);
   });
+  selectSlrSample(0);
 
-  $('btn-preview-gloss')?.addEventListener('click', () => {
+  // Direction focus tabs
+  document.querySelectorAll('.dir-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const dir = tab.dataset.dir || 'en2asl';
+      document.querySelectorAll('.dir-tab').forEach((t) => t.classList.toggle('active', t === tab));
+      if ($('bridge-grid')) $('bridge-grid').dataset.focus = dir;
+      requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+    });
+  });
+
+  // Translate triggers
+  $('btn-translate-sign')?.addEventListener('click', () => {
     document.querySelectorAll('#en-samples .sample-chip').forEach((b) => b.classList.remove('active'));
-    updateEnPreview(previewSimpleHeuristic($('en-input')?.value || ''));
+    runTranslation($('en-input')?.value || '');
   });
 
   $('en-input')?.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey || !e.shiftKey) && e.key === 'Enter') {
+    if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      $('btn-preview-gloss')?.click();
+      $('btn-translate-sign')?.click();
     }
   });
 
-  $('btn-mic-stub')?.addEventListener('click', () => {
-    showToast('Browser Web Speech microphone input is scheduled for Phase 2 wiring tomorrow.');
-  });
-  $('btn-cam-stub')?.addEventListener('click', () => {
-    showToast('On-device MediaPipe webcam landmark tracking is scheduled for Phase 3 wiring (100% local, no video upload).');
-  });
-  $('btn-vid-stub')?.addEventListener('click', () => {
-    showToast('Local video clip recognition (MediaPipe + ONNX GISLR-250) is scheduled for Phase 3–4 wiring.');
+  // Download .smid in Expert mode
+  $('btn-dl-smid')?.addEventListener('click', () => {
+    if (!score) return;
+    const bytes = encodeSMID(score);
+    const blob = new Blob([bytes], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'translated_phrase.smid';
+    a.click();
+    URL.revokeObjectURL(url);
   });
 
+  // Transport controls
+  $('en-play')?.addEventListener('click', () => {
+    playing = !playing;
+    $('en-play').textContent = playing ? 'Pause' : 'Play';
+  });
+  $('en-prev-step')?.addEventListener('click', () => stepBySeconds(-0.08));
+  $('en-next-step')?.addEventListener('click', () => stepBySeconds(0.08));
+  document.querySelectorAll('.speed-pill[data-speed]').forEach((btn) => {
+    btn.addEventListener('click', () => setPlaybackRate(parseFloat(btn.dataset.speed), true));
+  });
+  $('en-rate')?.addEventListener('input', (e) => setPlaybackRate(parseFloat(e.target.value), true));
+  $('en-scrub')?.addEventListener('input', (e) => {
+    playing = false;
+    if ($('en-play')) $('en-play').textContent = 'Play';
+    currentTick = (parseFloat(e.target.value) / 1000) * totalTicks;
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      $('en-play')?.click();
+    } else if (e.key === '[') {
+      setPlaybackRate(playbackRate - 0.10, true);
+    } else if (e.key === ']') {
+      setPlaybackRate(playbackRate + 0.10, true);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      stepBySeconds(-0.08);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      stepBySeconds(0.08);
+    }
+  });
+
+  // Right-panel stubs & TTS preview
+  $('btn-cam-stub')?.addEventListener('click', () => {
+    showToast('On-device MediaPipe webcam landmark tracking wires into this right-hand stage in the next phase!');
+  });
+  $('btn-vid-stub')?.addEventListener('click', () => {
+    showToast('Local sign video upload & ONNX GISLR-250 recognition wire into this right-hand stage next!');
+  });
   $('btn-tts-preview')?.addEventListener('click', () => {
     const raw = ($('slr-english')?.textContent || '').replace(/^"+|"+$/g, '').trim();
     if (!raw) return;
@@ -309,25 +532,18 @@ function init() {
       window.speechSynthesis.speak(u);
       showToast(`Speaking aloud: "${raw}"`);
     } else {
-      showToast(`Speech preview: "${raw}" (Web Speech Synthesis unavailable in this browser).`);
+      showToast(`Speech preview: "${raw}"`);
     }
   });
 
-  document.querySelectorAll('.dir-tab').forEach((tab) => {
-    tab.addEventListener('click', () => {
-      const dir = tab.dataset.dir || 'both';
-      document.querySelectorAll('.dir-tab').forEach((t) => t.classList.toggle('active', t === tab));
-      if ($('bridge-grid')) $('bridge-grid').dataset.focus = dir;
-    });
-  });
-
+  // UI Mode persistence
   $('ui-edu')?.addEventListener('click', () => applyUiMode('education'));
   $('ui-exp')?.addEventListener('click', () => applyUiMode('expert'));
   $('banner-to-edu')?.addEventListener('click', () => applyUiMode('education'));
 
   const params = new URLSearchParams(location.search);
-  const qUi = params.get('ui');
   let initialMode = 'education';
+  const qUi = params.get('ui');
   if (qUi === 'expert' || qUi === 'education') {
     initialMode = qUi;
   } else {
@@ -337,9 +553,88 @@ function init() {
     } catch {}
   }
 
-  selectEnSample(0);
-  selectSlrSample(0);
+  try {
+    const savedSpeed = parseFloat(sessionStorage.getItem('signmidi_playback_rate'));
+    if (Number.isFinite(savedSpeed)) setPlaybackRate(savedSpeed, false);
+    else setPlaybackRate(0.75, false);
+  } catch {
+    setPlaybackRate(0.75, false);
+  }
+
+  setupSpeechRecognition();
   applyUiMode(initialMode, false);
+
+  if (params.has('text') && params.get('text').trim()) {
+    if ($('en-input')) $('en-input').value = params.get('text').trim();
+    document.querySelectorAll('#en-samples .sample-chip').forEach((b) => b.classList.remove('active'));
+  }
+
+  // Boot 3D Studio-Clay Signer inside #en-stage
+  avatar = await createAvatar($('en-stage'), 0xff9d4c, 'en-load');
+  await runTranslation($('en-input')?.value || EVERYDAY_ENGLISH_SAMPLES[0].text);
+
+  let lastFrame = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.1, (now - lastFrame) / 1000);
+    lastFrame = now;
+
+    if (playing && score && totalTicks > 0) {
+      currentTick += dt * score.ppqn * playbackRate;
+      if (currentTick > totalTicks) currentTick -= totalTicks;
+    }
+
+    if (score && avatar) {
+      const note = activeNote(currentTick);
+      const cc11 = sampleCC(11, currentTick);
+      const cc71 = sampleCC(71, currentTick, 64);
+      const nowSec = now / 1000;
+      const expression = {
+        browRaise: Math.max(0, (sampleCC(20, currentTick) - 64) / 63),
+        browFurrow: Math.max(0, (sampleCC(21, currentTick) - 64) / 63),
+        headYaw: ((sampleCC(22, currentTick) - 64) / 63) * 0.40,
+        mouthOpen: sampleCC(23, currentTick, 0) / 127,
+      };
+
+      if (phraseClip) {
+        const tSec = currentTick / score.ppqn;
+        const activeSeg = note ? phraseInfo.get(note) : null;
+        const strokeInfo = coreStrokeState(activeSeg, currentTick, (n, p) => warpedPhase(n, p));
+        avatar.setPose(phraseClip, tSec, expression, nowSec, cc11, 'bridge-expressive', null, strokeInfo, cc71);
+
+        let display = activeSeg;
+        if (!display) {
+          for (const s of phraseSegments) {
+            if (s.startTick <= currentTick) display = s;
+          }
+        }
+        display ??= phraseSegments[0] ?? null;
+        const activeIdx = display ? phraseSegments.indexOf(display) : -1;
+
+        if ($('en-now-gloss')) {
+          const cleanG = display?.gloss === 'IX-2' ? 'YOU' : (display?.gloss ?? '—');
+          $('en-now-gloss').textContent = cleanG;
+        }
+        if ($('en-now-meta') && display?.note) {
+          const n = display.note;
+          $('en-now-meta').textContent = `${display.source} · mask=${n.selected_fingers} · loc=${n.major_location}`;
+        }
+
+        document.querySelectorAll('#gb-tokens .g-tok-btn').forEach((btn) => {
+          btn.classList.toggle('active', Number(btn.dataset.seg) === activeIdx);
+        });
+      } else {
+        avatar.setPose(null, 0, expression, nowSec, cc11, null, null, null, cc71);
+      }
+
+      if ($('en-scrub')) $('en-scrub').value = String(Math.round((currentTick / totalTicks) * 1000));
+      if ($('en-clock')) {
+        $('en-clock').textContent = `${(currentTick / score.ppqn).toFixed(2)} / ${(totalTicks / score.ppqn).toFixed(2)}s`;
+      }
+    }
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
 }
 
-init();
+boot();
