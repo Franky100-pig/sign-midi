@@ -565,10 +565,10 @@ export function bakePhraseClip(segments, { durationSec, ppqn, sampleRate = 60, p
   function sample(clip, u) {
     for (let i = 0; i < names.length; i++) rig.nodes.get(names[i]).quaternion.copy(restValues[i]);
     if (clip) {
-      let list = interpCache.get(clip.uuid);
+      let list = interpCache.get(clip);
       if (!list) {
         list = interpolantsFor(clip, (n) => rig.nodes.get(n));
-        interpCache.set(clip.uuid, list);
+        interpCache.set(clip, list);
       }
       applyInterpolants(list, Math.max(0, Math.min(clip.duration - 0.0001, u * clip.duration)));
     }
@@ -869,6 +869,7 @@ export async function getClipForGloss(gloss) {
       signs: forceSpell ? emptyLexicalLookup : lexicalLookup,
     });
     const parsed = THREE.AnimationClip.parse(clip);
+    if (!parsed.uuid) parsed.uuid = THREE.MathUtils.generateUUID();
     if (AVATAR_IS_MIXAMO) {
       for (const track of parsed.tracks) {
         if (!track.name.startsWith('mixamorig')) track.name = 'mixamorig' + track.name;
@@ -1133,7 +1134,7 @@ export async function createAvatar(container, accent, loadLabel, options = {}) {
     const tensionNorm = Math.max(-1, Math.min(1, (cc71 - 64) / 63)); // -1 (fluid) .. 0 (neutral) .. +1 (crisp)
     const tensionGain = Math.pow(2, tensionNorm * 1.05); // 0.48x fluid .. 2.07x crisp arrest
 
-    const key = poseKey ?? (clip ? clip.uuid : 'idle');
+    const key = poseKey ?? (clip ? (clip.uuid || clip.name || clip) : 'idle');
     if (key !== activeKey) {
       fadeFrom = lastPose;
       fadeStart = nowSec;
@@ -1142,10 +1143,10 @@ export async function createAvatar(container, accent, loadLabel, options = {}) {
 
     resetToRest();
     if (clip) {
-      let list = interpCache.get(clip.uuid);
+      let list = interpCache.get(clip);
       if (!list) {
         list = interpolantsFor(clip, (n) => root.getObjectByName(n));
-        interpCache.set(clip.uuid, list);
+        interpCache.set(clip, list);
       }
       applyInterpolants(list, Math.max(0, Math.min(clip.duration - 0.0001, time)));
     } else if (!modifier) {
