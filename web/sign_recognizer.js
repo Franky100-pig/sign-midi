@@ -572,7 +572,6 @@ export function extractStrokeDescriptor(frames, zScale = 1.0) {
     fMid.pnorm[0] * 1.8, fMid.pnorm[1] * 1.8, fMid.pnorm[2] * 0.85,
     Math.min(fMid.pinch, 2.0) * 1.8, Math.min(fMid.spread, 1.5) * 1.8, fMid.inward2d * 2.0,
   ];
-
   return {
     vec,
     diagnostics: {
@@ -586,12 +585,83 @@ export function extractStrokeDescriptor(frames, zScale = 1.0) {
   };
 }
 
+function classifyWithV2Model(frames, model, options = {}) {
+  const { vec, diagnostics } = extractStrokeDescriptorV2(frames, model.zScale ?? 0.0);
+  const { classes, mean, std, b, W, centroids, dim } = model;
+  const K = classes.length;
+  const x = new Float64Array(dim);
+  let xNormSq = 0;
+  for (let j = 0; j < dim; j++) {
+    const z = clamp((vec[j] - mean[j]) / (std[j] || 1e-4), -6, 6);
+    x[j] = z;
+    xNormSq += z * z;
+  }
+  const xNorm = Math.sqrt(xNormSq) + 1e-8;
+  const logits = new Float64Array(K);
+  let maxLogit = -1e9;
+  for (let k = 0; k < K; k++) {
+    let s = b[k];
+    const off = k * dim;
+    for (let j = 0; j < dim; j++) s += W[off + j] * x[j];
+    logits[k] = s;
+    if (s > maxLogit) maxLogit = s;
+  }
+  let denom = 0;
+  const ranked = [];
+  for (let k = 0; k < K; k++) {
+    const e = Math.exp(logits[k] - maxLogit);
+    denom += e;
+    ranked.push({ k, gloss: classes[k], exp: e });
+  }
+  ranked.sort((a, c) => c.exp - a.exp);
+  const best = ranked[0];
+  const topProb = best.exp / denom;
+
+  let maxCos = -1;
+  if (Array.isArray(centroids) && centroids.length === K) {
+    for (let k = 0; k < K; k++) {
+      const c = centroids[k];
+      let dot = 0;
+      for (let j = 0; j < dim; j++) dot += x[j] * c[j];
+      const cos = dot / xNorm;
+      if (cos > maxCos) maxCos = cos;
+    }
+  } else {
+    maxCos = 1.0;
+  }
+
+  const minProb = options.oovMinProb ?? model.oovThreshold?.minProb ?? 0.38;
+  const minCos = options.oovMinCos ?? Math.max(model.oovThreshold?.minCos ?? 0.27, 0.45);
+  const rejectUnknown = options.rejectUnknown === true;
+  const isUnknown = rejectUnknown && (topProb < minProb || maxCos < minCos);
+
+  return {
+    gloss: isUnknown ? '[UNKNOWN]' : best.gloss,
+    unknown: isUnknown,
+    confidence: Number(topProb.toFixed(2)),
+    rawTopGloss: best.gloss,
+    rawTopProb: Number(topProb.toFixed(3)),
+    centroidCos: Number(maxCos.toFixed(3)),
+    engine: model.version || 'v2-asl-citizen-50',
+    topCandidates: ranked.slice(0, 3).map((r) => ({
+      gloss: r.gloss,
+      confidence: Number((r.exp / denom).toFixed(2)),
+    })),
+    diagnostics,
+  };
+}
+
 export function classifySignWindow(frames, options = {}) {
   const prevGloss = options.prevGloss || null;
   const zScale = options.zScale ?? 1.0;
-  const { vec, diagnostics } = extractStrokeDescriptor(frames, zScale);
+  const expectSpell = Boolean(options.fingerspellBias) || (options.useLegacy && (prevGloss === 'NAME' || (prevGloss && prevGloss.startsWith('#'))));
+  const useV2 = Boolean(v2ModelCache) && !options.useLegacy && !expectSpell;
 
-  const expectSpell = prevGloss === 'NAME' || (prevGloss && prevGloss.startsWith('#')) || options.fingerspellBias;
+  if (useV2) {
+    return classifyWithV2Model(frames, v2ModelCache, options);
+  }
+
+  const { vec, diagnostics } = extractStrokeDescriptor(frames, zScale);
   const ranked = SIGN_PROTOTYPES.map((p) => {
     let sumSq = 0;
     for (let i = 0; i < vec.length; i++) {
@@ -605,20 +675,17 @@ export function classifySignWindow(frames, options = {}) {
     const confidence = Math.max(0.35, Math.min(0.99, Math.exp(-adjDist / 9.5)));
     return { gloss: p.gloss, dist: adjDist, confidence: Number(confidence.toFixed(2)), source: p.source };
   }).sort((a, b) => a.dist - b.dist);
-
   const best = ranked[0];
   return {
     gloss: best.gloss,
+    unknown: false,
     confidence: best.confidence,
+    engine: 'legacy-prototypes-76',
     topCandidates: ranked.slice(0, 3).map((r) => ({ gloss: r.gloss, confidence: r.confidence })),
     diagnostics,
   };
 }
 
-/**
- * Extract overall non-manual facial grammar (brow_raise, brow_furrow, head_shake, neutral)
- * across an utterance's frames using ARKit blendshapes and horizontal head-yaw zero-crossings.
- */
 export function summarizeUtteranceFacialGrammar(frames) {
   if (!frames || !frames.length) {
     return { cue: 'neutral', cc20: 64, cc21: 64, headShake: 0 };
@@ -626,7 +693,6 @@ export function summarizeUtteranceFacialGrammar(frames) {
   let maxRaise = 0;
   let maxFurrow = 0;
   const yaws = [];
-
   for (const fr of frames) {
     const bs = fr.blendshapes || {};
     const r = 0.5 * (bs.browInnerUp || 0) + 0.25 * ((bs.browOuterUpLeft || 0) + (bs.browOuterUpRight || 0));
@@ -635,36 +701,46 @@ export function summarizeUtteranceFacialGrammar(frames) {
     if (f > maxFurrow) maxFurrow = f;
     if (Number.isFinite(fr.headYaw)) yaws.push(fr.headYaw);
   }
-
-  let yawTravel = 0;
-  let yawMin = 0, yawMax = 0;
-  for (let i = 0; i < yaws.length; i++) {
-    if (yaws[i] < yawMin) yawMin = yaws[i];
-    if (yaws[i] > yawMax) yawMax = yaws[i];
-    if (i > 0) yawTravel += Math.abs(yaws[i] - yaws[i - 1]);
+  let headShake = 0;
+  if (yaws.length >= 8) {
+    // 3-frame moving average removes single-frame landmark tremor
+    const sm = yaws.map((_, i) => {
+      const a = yaws[Math.max(0, i - 1)];
+      const b = yaws[i];
+      const c = yaws[Math.min(yaws.length - 1, i + 1)];
+      return (a + b + c) / 3;
+    });
+    let yawMin = sm[0], yawMax = sm[0], yawTravel = 0;
+    let dirChanges = 0, lastDir = 0;
+    for (let i = 1; i < sm.length; i++) {
+      if (sm[i] < yawMin) yawMin = sm[i];
+      if (sm[i] > yawMax) yawMax = sm[i];
+      const dy = sm[i] - sm[i - 1];
+      yawTravel += Math.abs(dy);
+      if (Math.abs(dy) >= 0.04) {
+        const dir = dy > 0 ? 1 : -1;
+        if (lastDir !== 0 && dir !== lastDir) dirChanges++;
+        lastDir = dir;
+      }
+    }
+    const yawSpan = yawMax - yawMin;
+    if (dirChanges >= 2 && yawSpan >= 0.28 && yawTravel >= yawSpan * 1.9) {
+      headShake = Math.min(1, yawTravel / 1.35);
+    }
   }
-  const yawSpan = yawMax - yawMin;
-  const headShake = yawSpan > 0.16 && yawTravel > yawSpan * 1.8 ? Math.min(1, yawTravel / 1.2) : 0;
-
   const cc20 = Math.round(64 + 63 * Math.min(1, maxRaise * 1.15));
   const cc21 = Math.round(64 + 63 * Math.min(1, maxFurrow * 1.15));
-
   let cue = 'neutral';
   if (cc21 >= 88 && cc21 >= cc20) cue = 'brow_furrow';
   else if (cc20 >= 88) cue = 'brow_raise';
-  else if (headShake >= 0.35) cue = 'head_shake';
-
+  else if (headShake >= 0.45) cue = 'head_shake';
   return { cue, cc20, cc21, headShake: Number(headShake.toFixed(2)) };
 }
 
-/**
- * Segment a complete landmark clip into individual sign strokes and classify each in order.
- */
 export function analyzeLandmarkStream(frames, options = {}) {
   const normed = frames.map((fr) => normalizeLandmarkFrame(fr, options.zScale ?? 1.0));
   const segments = [];
   let start = null;
-
   for (let i = 0; i < normed.length; i++) {
     const ry = normed[i].rh ? normed[i].rh[0][1] : -2.0;
     const ly = normed[i].lh ? normed[i].lh[0][1] : -2.0;
@@ -679,20 +755,12 @@ export function analyzeLandmarkStream(frames, options = {}) {
   if (start !== null && normed.length - start >= 4) {
     segments.push([start, normed.length]);
   }
-
   const tokens = [];
-  for (const [s0, s1] of segments) {
+  for (const [s, e] of segments) {
     const prevGloss = tokens.length ? tokens[tokens.length - 1].gloss : null;
-    const pred = classifySignWindow(frames.slice(s0, s1), { ...options, prevGloss });
-    tokens.push({
-      ...pred,
-      startFrame: s0,
-      endFrame: s1,
-      startTime: frames[s0].t,
-      endTime: frames[s1 - 1].t,
-    });
+    const pred = classifySignWindow(frames.slice(s, e), { ...options, prevGloss });
+    tokens.push({ ...pred, startFrame: s, endFrame: e });
   }
-
   const facial = summarizeUtteranceFacialGrammar(frames);
   return { tokens, facial, segments };
 }
