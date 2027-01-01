@@ -329,6 +329,7 @@ function reconstructClause(clauseTokens, facial, notes, traceSteps, isLastClause
   if (key === 'YES') return 'Yes.';
   if (key === 'NO') return 'No.';
   if (key === 'SORRY' || key === 'ME SORRY') return "I'm sorry.";
+  if (key === 'PLEASE') return 'Please.';
   if (key === 'PLEASE AGAIN' || key === 'AGAIN PLEASE') {
     notes.push('Expanded polite repetition sign pair PLEASE + AGAIN into a natural spoken request.');
     return 'Could you please repeat that?';
@@ -351,6 +352,7 @@ function reconstructClause(clauseTokens, facial, notes, traceSteps, isLastClause
   if (working.includes('PLEASE')) {
     politePlease = true;
     working = working.filter((g) => g !== 'PLEASE');
+    if (working.length === 0) return 'Please.';
   }
 
   // 2. Extract Time-Topic-Comment temporal frame
