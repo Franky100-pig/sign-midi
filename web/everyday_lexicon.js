@@ -883,6 +883,94 @@ export const EVERYDAY_EXTRA_SIGNS = Object.freeze({
     ],
   },
   GIVE: {
+    gloss: 'Both flat-O hands arc forward from the chest toward the addressee.',
+    profile: { sign_type: 2, mask: 31, flexion: 2, location: 4, minor: 2, movement: 2, duration: 410 },
+    phases: [
+      { t: 0.22, both: { shape: 'FLAT_O', at: { anchor: 'sternum', out: 0.10, up: -0.04, forward: 0.20 }, fingers: 'forward', palm: 'in' } },
+      { t: 0.22, both: { shape: 'FLAT_O', at: { anchor: 'sternum', out: 0.11, up: 0.01, forward: 0.35 }, fingers: 'forward', palm: 'up' }, hold: 0.16 },
+    ],
+  },
+  TAKE: {
+    gloss: 'Open 5-hand reaches forward, closes into an S-fist, and pulls back toward the chest.',
+    profile: { sign_type: 0, mask: 31, flexion: 4, location: 4, minor: 2, movement: 2, duration: 410 },
+    phases: [
+      { t: 0.22, right: { shape: '5', at: { anchor: 'sternum', out: 0.14, up: 0.01, forward: 0.36 }, fingers: 'forward', palm: 'down' } },
+      { t: 0.22, right: { shape: 'S', at: { anchor: 'sternum', out: 0.12, up: -0.04, forward: 0.21 }, fingers: 'up', palm: 'back' }, hold: 0.16 },
+    ],
+  },
+  MAKE: {
+    gloss: 'Both S-fists stack vertically and twist against each other twice.',
+    profile: { sign_type: 2, mask: 0, flexion: 4, location: 4, minor: 1, movement: 3, duration: 420 },
+    phases: [
+      { t: 0.20, left: { shape: 'S', at: { anchor: 'sternum', out: 0.04, up: -0.09, forward: 0.26 }, fingers: 'in', palm: 'in' }, right: { shape: 'S', at: { anchor: 'sternum', out: 0.05, up: -0.01, forward: 0.26 }, fingers: 'in', palm: 'in' } },
+      { t: 0.15, left: { shape: 'S', at: { anchor: 'sternum', out: 0.04, up: -0.09, forward: 0.26 }, fingers: 'forward', palm: 'down' }, right: { shape: 'S', at: { anchor: 'sternum', out: 0.06, up: -0.01, forward: 0.26 }, fingers: 'forward', palm: 'back' } },
+      { t: 0.16, left: { shape: 'S', at: { anchor: 'sternum', out: 0.04, up: -0.09, forward: 0.26 }, fingers: 'in', palm: 'in' }, right: { shape: 'S', at: { anchor: 'sternum', out: 0.05, up: -0.01, forward: 0.26 }, fingers: 'in', palm: 'in' }, hold: 0.14 },
+    ],
+  },
+  SLEEP: {
+    gloss: 'Open 5-hand slides downward over the face closing into flat-O as the head tilts gently.',
+    profile: { sign_type: 0, mask: 31, flexion: 2, location: 0, minor: 1, movement: 1, duration: 430 },
+    phases: [
+      { t: 0.22, right: { shape: '5', at: { anchor: 'forehead', out: 0.04, up: -0.02, forward: 0.14 }, fingers: 'up', palm: 'back' } },
+      { t: 0.26, right: { shape: 'FLAT_O', at: { anchor: 'chin', out: 0.03, up: -0.05, forward: 0.15 }, fingers: 'up', palm: 'back' }, head: { nod: 5, tilt: 4 }, hold: 0.18 },
+    ],
+  },
+  MONEY: {
+    gloss: 'Flat-O hand taps firmly twice onto the upturned non-dominant flat palm.',
+    profile: { sign_type: 3, mask: 31, flexion: 2, location: 3, minor: 1, movement: 1, duration: 410 },
+    phases: [
+      { t: 0.20, left: { shape: 'FLAT', at: { anchor: 'sternum', out: 0.03, up: -0.09, forward: 0.26 }, fingers: 'forward', palm: 'up' }, right: { shape: 'FLAT_O', at: { anchor: 'sternum', out: 0.08, up: 0.05, forward: 0.25 }, fingers: 'in', palm: 'up' } },
+      { t: 0.14, left: { shape: 'FLAT', at: { anchor: 'sternum', out: 0.03, up: -0.08, forward: 0.26 }, fingers: 'forward', palm: 'up' }, right: { shape: 'FLAT_O', touch: { part: 'back', on: 'palm' }, fingers: 'forward', palm: 'up' } },
+      { t: 0.14, left: { shape: 'FLAT', at: { anchor: 'sternum', out: 0.03, up: -0.09, forward: 0.26 }, fingers: 'forward', palm: 'up' }, right: { shape: 'FLAT_O', at: { anchor: 'sternum', out: 0.08, up: 0.05, forward: 0.25 }, fingers: 'in', palm: 'up' } },
+      { t: 0.14, left: { shape: 'FLAT', at: { anchor: 'sternum', out: 0.03, up: -0.08, forward: 0.26 }, fingers: 'forward', palm: 'up' }, right: { shape: 'FLAT_O', touch: { part: 'back', on: 'palm' }, fingers: 'forward', palm: 'up' }, hold: 0.14 },
+    ],
+  },
+  BANK: {
+    gloss: 'Initialized B-hand rests behind the base flat hand and pulses upward-outward twice (distinct from MONEY).',
+    profile: { sign_type: 3, mask: 30, flexion: 0, location: 3, minor: 1, movement: 2, duration: 430 },
+    phases: [
+      { t: 0.22, left: { shape: 'FLAT', at: { anchor: 'sternum', out: 0.03, up: -0.05, forward: 0.29 }, fingers: 'in', palm: 'back' }, right: { shape: 'B', at: { anchor: 'sternum', out: 0.14, up: 0.03, forward: 0.22 }, fingers: 'up', palm: 'forward' } },
+      { t: 0.18, left: { shape: 'FLAT', at: { anchor: 'sternum', out: 0.03, up: -0.05, forward: 0.29 }, fingers: 'in', palm: 'back' }, right: { shape: 'B', at: { anchor: 'sternum', out: 0.08, up: -0.01, forward: 0.24 }, fingers: 'up', palm: 'forward' } },
+      { t: 0.18, left: { shape: 'FLAT', at: { anchor: 'sternum', out: 0.03, up: -0.05, forward: 0.29 }, fingers: 'in', palm: 'back' }, right: { shape: 'B', at: { anchor: 'sternum', out: 0.17, up: 0.05, forward: 0.21 }, fingers: 'up', palm: 'forward' }, hold: 0.16 },
+    ],
+  },
+  DOCTOR: {
+    gloss: 'D-hand taps gently twice on the inside of the non-dominant wrist like checking a pulse.',
+    profile: { sign_type: 3, mask: 2, flexion: 1, location: 2, minor: 1, movement: 1, duration: 420 },
+    phases: [
+      { t: 0.20, left: { shape: 'FLAT', at: { anchor: 'sternum', out: 0.02, up: -0.07, forward: 0.26 }, fingers: 'in', palm: 'up' }, right: { shape: 'D', at: { anchor: 'sternum', out: 0.00, up: 0.02, forward: 0.26 }, fingers: 'down', palm: 'in' } },
+      { t: 0.14, left: { shape: 'FLAT', at: { anchor: 'sternum', out: 0.02, up: -0.07, forward: 0.26 }, fingers: 'in', palm: 'up' }, right: { shape: 'D', touch: { part: 'indextip', on: 'wrist' }, fingers: 'down', palm: 'in' } },
+      { t: 0.14, left: { shape: 'FLAT', at: { anchor: 'sternum', out: 0.02, up: -0.07, forward: 0.26 }, fingers: 'in', palm: 'up' }, right: { shape: 'D', at: { anchor: 'sternum', out: 0.00, up: 0.02, forward: 0.26 }, fingers: 'down', palm: 'in' } },
+      { t: 0.14, left: { shape: 'FLAT', at: { anchor: 'sternum', out: 0.02, up: -0.07, forward: 0.26 }, fingers: 'in', palm: 'up' }, right: { shape: 'D', touch: { part: 'indextip', on: 'wrist' }, fingers: 'down', palm: 'in' }, hold: 0.14 },
+    ],
+  },
+  HOSPITAL: {
+    gloss: 'H-hand draws a clean small cross on the upper non-dominant arm.',
+    profile: { sign_type: 0, mask: 6, flexion: 0, location: 2, minor: 0, movement: 2, duration: 440 },
+    phases: [
+      { t: 0.20, right: { shape: 'H', at: { anchor: 'sternum', out: -0.15, up: 0.06, forward: 0.20 }, fingers: 'in', palm: 'back' } },
+      { t: 0.16, right: { shape: 'H', at: { anchor: 'sternum', out: -0.15, up: -0.06, forward: 0.20 }, fingers: 'in', palm: 'back' } },
+      { t: 0.15, right: { shape: 'H', at: { anchor: 'sternum', out: -0.20, up: 0.00, forward: 0.22 }, fingers: 'in', palm: 'back' } },
+      { t: 0.16, right: { shape: 'H', at: { anchor: 'sternum', out: -0.10, up: 0.00, forward: 0.21 }, fingers: 'in', palm: 'back' }, hold: 0.14 },
+    ],
+  },
+  CAR: {
+    gloss: 'Both S-fists steer an imaginary wheel smoothly up and down in neutral space.',
+    profile: { sign_type: 2, mask: 0, flexion: 4, location: 4, minor: 1, movement: 3, duration: 430 },
+    phases: [
+      { t: 0.20, left: { shape: 'S', at: { anchor: 'sternum', out: 0.16, up: 0.04, forward: 0.29 }, fingers: 'forward', palm: 'in' }, right: { shape: 'S', at: { anchor: 'sternum', out: 0.16, up: -0.07, forward: 0.29 }, fingers: 'forward', palm: 'in' } },
+      { t: 0.16, left: { shape: 'S', at: { anchor: 'sternum', out: 0.16, up: -0.07, forward: 0.29 }, fingers: 'forward', palm: 'in' }, right: { shape: 'S', at: { anchor: 'sternum', out: 0.16, up: 0.04, forward: 0.29 }, fingers: 'forward', palm: 'in' } },
+      { t: 0.16, left: { shape: 'S', at: { anchor: 'sternum', out: 0.16, up: 0.04, forward: 0.29 }, fingers: 'forward', palm: 'in' }, right: { shape: 'S', at: { anchor: 'sternum', out: 0.16, up: -0.07, forward: 0.29 }, fingers: 'forward', palm: 'in' }, hold: 0.14 },
+    ],
+  },
+  BUS: {
+    gloss: 'Both B-hands start close together and draw outward to trace the long body of a bus.',
+    profile: { sign_type: 2, mask: 30, flexion: 0, location: 4, minor: 1, movement: 2, duration: 420 },
+    phases: [
+      { t: 0.22, both: { shape: 'B', at: { anchor: 'sternum', out: 0.06, up: -0.03, forward: 0.29 }, fingers: 'up', palm: 'in' } },
+      { t: 0.24, right: { shape: 'B', at: { anchor: 'sternum', out: 0.26, up: -0.03, forward: 0.29 }, fingers: 'up', palm: 'in' }, left: { shape: 'B', at: { anchor: 'sternum', out: 0.06, up: -0.03, forward: 0.29 }, fingers: 'up', palm: 'in' }, hold: 0.16 },
+    ],
+  },
 });
 
 export const EVERYDAY_EXTRA_ALIASES = Object.freeze({
