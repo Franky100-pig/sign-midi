@@ -307,7 +307,7 @@ const COMMON_VERBS = new Set([
   'go', 'stay', 'come', 'eat', 'drink', 'see', 'know', 'think', 'buy', 'teach', 'write', 'read',
   'speak', 'say', 'talk', 'tell', 'have', 'finish', 'fall', 'meet', 'understand', 'wait',
   'work', 'learn', 'study', 'live', 'help', 'want', 'need', 'like', 'love', 'stop', 'sign',
-  'call', 'visit', 'open', 'prepare', 'arrive', 'leave', 'deposit', 'remember',
+  'call', 'visit', 'open', 'close', 'prepare', 'arrive', 'leave', 'deposit', 'remember', 'forget', 'feel', 'miss', 'ask', 'try', 'start', 'play', 'give', 'take', 'make', 'sleep',
 ]);
 
 function lemmatizeWord(lower) {
