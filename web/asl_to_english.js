@@ -221,7 +221,7 @@ export function resolveFacialGrammar(options = {}, embeddedCue = null, tokens = 
   if (!explicit) {
     if (cc21 >= 86) cue = 'brow_furrow';
     else if (cc20 >= 86) cue = 'brow_raise';
-    else if (headShakeScore >= 0.32) cue = 'head_shake';
+    else if (headShakeScore >= 0.45) cue = 'head_shake';
     else if (cue === 'question_auto') {
       cue = (hasWhWord && !hasChoiceWhich) ? 'brow_furrow' : 'brow_raise';
     } else if (hasWhWord && !hasChoiceWhich && cue === 'neutral') {
@@ -243,7 +243,7 @@ export function resolveFacialGrammar(options = {}, embeddedCue = null, tokens = 
     label: labelMap[cue] || labelMap.neutral,
     isWhQuestion: cue === 'brow_furrow' || (hasWhWord && !hasChoiceWhich),
     isYesNoQuestion: cue === 'brow_raise' || hasChoiceWhich,
-    isNegative: cue === 'head_shake' || headShakeScore >= 0.32 || hasManualNot,
+    isNegative: cue === 'head_shake' || hasManualNot,
   };
 }
 
