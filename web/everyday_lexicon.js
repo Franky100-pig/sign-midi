@@ -796,6 +796,93 @@ export const EVERYDAY_EXTRA_SIGNS = Object.freeze({
       { t: 0.22, right: { shape: 'D', at: { anchor: 'sternum', out: 0.07, up: -0.02, forward: 0.32 }, fingers: 'up', palm: 'forward' }, hold: 0.18 },
     ],
   },
+
+  // --- Everyday High-Frequency Verbs, Places & Daily Concepts ---
+  FORGET: {
+    gloss: 'Open flat palm sweeps across the forehead outward while closing into an A-fist.',
+    profile: { sign_type: 0, mask: 30, flexion: 4, location: 0, minor: 0, movement: 2, duration: 430 },
+    phases: [
+      { t: 0.22, right: { shape: 'FLAT', at: { anchor: 'forehead', out: 0.01, up: -0.04, forward: 0.14 }, fingers: 'in', palm: 'back' } },
+      { t: 0.24, right: { shape: 'A', at: { anchor: 'forehead', out: 0.23, up: -0.05, forward: 0.24 }, fingers: 'up', palm: 'forward' }, head: { turn: -4 }, hold: 0.16 },
+    ],
+  },
+  FEEL: {
+    gloss: 'Open-8 middle finger brushes upward twice lightly over the center chest.',
+    profile: { sign_type: 0, mask: 4, flexion: 1, location: 1, minor: 0, movement: 1, duration: 420 },
+    phases: [
+      { t: 0.20, right: { shape: 'OPEN_8', at: { anchor: 'sternum', out: 0.03, up: -0.06, forward: 0.16 }, fingers: 'in', palm: 'back' } },
+      { t: 0.16, right: { shape: 'OPEN_8', at: { anchor: 'sternum', out: 0.03, up: 0.04, forward: 0.17 }, fingers: ['in', 'up'], palm: 'back' } },
+      { t: 0.14, right: { shape: 'OPEN_8', at: { anchor: 'sternum', out: 0.03, up: -0.05, forward: 0.16 }, fingers: 'in', palm: 'back' } },
+      { t: 0.16, right: { shape: 'OPEN_8', at: { anchor: 'sternum', out: 0.03, up: 0.05, forward: 0.17 }, fingers: ['in', 'up'], palm: 'back' }, hold: 0.14 },
+    ],
+  },
+  WITH: {
+    gloss: 'Both A-fists move together cleanly in front of the chest until knuckles meet.',
+    profile: { sign_type: 2, mask: 0, flexion: 4, location: 4, minor: 1, movement: 1, duration: 390 },
+    phases: [
+      { t: 0.20, both: { shape: 'A', at: { anchor: 'sternum', out: 0.13, up: -0.04, forward: 0.26 }, fingers: 'forward', palm: 'in' } },
+      { t: 0.20, both: { shape: 'A', at: { anchor: 'sternum', out: 0.05, up: -0.04, forward: 0.26 }, fingers: 'forward', palm: 'in' }, hold: 0.18 },
+    ],
+  },
+  MISS: {
+    gloss: 'Curved C-hand pulls inward near the chin and closes softly into an S-fist (miss / regret).',
+    profile: { sign_type: 0, mask: 31, flexion: 4, location: 0, minor: 6, movement: 1, duration: 420 },
+    phases: [
+      { face: 'concern', t: 0.22, right: { shape: 'C', at: { anchor: 'chin', out: 0.10, up: -0.02, forward: 0.22 }, fingers: 'in', palm: 'in' } },
+      { face: 'concern', t: 0.22, right: { shape: 'S', at: { anchor: 'chin', out: 0.06, up: -0.03, forward: 0.14 }, fingers: 'in', palm: 'back' }, head: { tilt: 4 }, hold: 0.16 },
+    ],
+  },
+  ASK: {
+    gloss: 'Upright index finger draws a forward curve and hooks into an X-hand toward the addressee.',
+    profile: { sign_type: 0, mask: 2, flexion: 1, location: 4, minor: 2, movement: 2, duration: 400 },
+    phases: [
+      { t: 0.20, right: { shape: '1', at: { anchor: 'chin', out: 0.10, up: -0.04, forward: 0.21 }, fingers: 'up', palm: 'forward' } },
+      { t: 0.22, right: { shape: 'X', at: { anchor: 'sternum', out: 0.10, up: 0.03, forward: 0.34 }, fingers: 'forward', palm: 'down' }, hold: 0.16 },
+    ],
+  },
+  TRY: {
+    gloss: 'Both T-fists push steadily forward and slightly downward with focused effort.',
+    profile: { sign_type: 2, mask: 1, flexion: 4, location: 4, minor: 1, movement: 2, duration: 410 },
+    phases: [
+      { face: 'intense', t: 0.22, both: { shape: 'T', at: { anchor: 'sternum', out: 0.11, up: 0.02, forward: 0.20 }, fingers: 'forward', palm: 'in' } },
+      { face: 'intense', t: 0.22, both: { shape: 'T', at: { anchor: 'sternum', out: 0.11, up: -0.05, forward: 0.33 }, fingers: 'forward', palm: 'in' }, hold: 0.16 },
+    ],
+  },
+  START: {
+    gloss: 'Index finger meets the flat non-dominant hand and twists upward like turning a key.',
+    profile: { sign_type: 3, mask: 2, flexion: 0, location: 3, minor: 1, movement: 2, duration: 410 },
+    phases: [
+      { t: 0.22, left: { shape: 'FLAT', at: { anchor: 'sternum', out: 0.03, up: -0.04, forward: 0.25 }, fingers: 'forward', palm: 'in' }, right: { shape: '1', at: { anchor: 'sternum', out: 0.07, up: -0.04, forward: 0.25 }, fingers: 'in', palm: 'down' } },
+      { t: 0.22, left: { shape: 'FLAT', at: { anchor: 'sternum', out: 0.03, up: -0.04, forward: 0.25 }, fingers: 'forward', palm: 'in' }, right: { shape: '1', at: { anchor: 'sternum', out: 0.07, up: -0.04, forward: 0.25 }, fingers: 'in', palm: 'back' }, hold: 0.16 },
+    ],
+  },
+  PLAY: {
+    gloss: 'Both Y-hands twist playfully outward and inward beside the torso.',
+    profile: { sign_type: 2, mask: 17, flexion: 4, location: 4, minor: 1, movement: 3, duration: 430 },
+    phases: [
+      { face: 'pleasant', t: 0.20, both: { shape: 'Y', at: { anchor: 'sternum', out: 0.17, up: -0.02, forward: 0.27 }, fingers: 'forward', palm: 'in' } },
+      { face: 'pleasant', t: 0.15, both: { shape: 'Y', at: { anchor: 'sternum', out: 0.21, up: 0.02, forward: 0.29 }, fingers: ['up', 'out'], palm: 'forward' } },
+      { face: 'pleasant', t: 0.15, both: { shape: 'Y', at: { anchor: 'sternum', out: 0.16, up: -0.02, forward: 0.26 }, fingers: 'forward', palm: 'in' } },
+      { face: 'pleasant', t: 0.15, both: { shape: 'Y', at: { anchor: 'sternum', out: 0.21, up: 0.02, forward: 0.29 }, fingers: ['up', 'out'], palm: 'forward' }, hold: 0.14 },
+    ],
+  },
+  OPEN: {
+    gloss: 'Both flat hands start together forward and swing smoothly open like double doors.',
+    profile: { sign_type: 2, mask: 30, flexion: 0, location: 4, minor: 1, movement: 2, duration: 410 },
+    phases: [
+      { t: 0.22, both: { shape: 'FLAT', at: { anchor: 'sternum', out: 0.05, up: -0.02, forward: 0.30 }, fingers: 'up', palm: 'forward' } },
+      { t: 0.24, both: { shape: 'FLAT', at: { anchor: 'sternum', out: 0.23, up: -0.02, forward: 0.25 }, fingers: 'up', palm: 'in' }, hold: 0.16 },
+    ],
+  },
+  CLOSE: {
+    gloss: 'Both flat hands start wide apart and swing smoothly inward to meet like closing doors.',
+    profile: { sign_type: 2, mask: 30, flexion: 0, location: 4, minor: 1, movement: 2, duration: 410 },
+    phases: [
+      { t: 0.22, both: { shape: 'FLAT', at: { anchor: 'sternum', out: 0.23, up: -0.02, forward: 0.25 }, fingers: 'up', palm: 'in' } },
+      { t: 0.24, both: { shape: 'FLAT', at: { anchor: 'sternum', out: 0.05, up: -0.02, forward: 0.30 }, fingers: 'up', palm: 'forward' }, hold: 0.16 },
+    ],
+  },
+  GIVE: {
 });
 
 export const EVERYDAY_EXTRA_ALIASES = Object.freeze({
