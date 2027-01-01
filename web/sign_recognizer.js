@@ -780,25 +780,26 @@ const VALLEY_CFG = {
 
 export class SignStreamRecognizer {
   constructor(options = {}) {
+    this.zScale = options.zScale ?? 1.0;
     this.mode = options.mode || 'library';
     this.rejectUnknown = options.rejectUnknown;
     this.includeUnknown = Boolean(options.includeUnknown);
-    this.zScale = options.zScale ?? 1.0;
-    this.onUnknown = options.onUnknown || null;
     this.onToken = options.onToken || null;
+    this.onUnknown = options.onUnknown || null;
     this.onLiveMetrics = options.onLiveMetrics || null;
     this.reset();
   }
 
   reset() {
     this.allFrames = [];
+    this.activeBuffer = [];
     this.activeSpeeds = [];
     this.activePts = [];
-    this.activeBuffer = [];
     this.inactiveCount = 0;
     this.tokens = [];
     this.lastWrist = null;
     this.lastEmitTime = -10;
+    this.holdFrames = 0;
     this.emaSpeed = 0;
     this._resetValley();
   }
@@ -809,7 +810,6 @@ export class SignStreamRecognizer {
     this.valleyFrames = 0;
     this.valleyMinSpeed = 99;
     this.valleyMinIdx = -1;
-    this.holdFrames = 0;
   }
 
   pushFrame(frame) {
@@ -841,6 +841,7 @@ export class SignStreamRecognizer {
         facial: facialNow,
       });
     }
+
     const isLiveStream = this.mode === 'webcam' || this.mode === 'video';
     if (!isLiveStream) {
       if (isActive) {
@@ -859,11 +860,10 @@ export class SignStreamRecognizer {
       return;
     }
 
-
     if (isActive) {
+      this.activeBuffer.push(frame);
       this.activeSpeeds.push(this.emaSpeed);
       this.activePts.push(activePt || this.activePts[this.activePts.length - 1] || [0, 0]);
-      this.activeBuffer.push(frame);
       this.inactiveCount = 0;
 
       if (this.activeBuffer.length >= 6) {
@@ -916,34 +916,35 @@ export class SignStreamRecognizer {
     } else if (this.activeBuffer.length > 0) {
       this.inactiveCount++;
       if (this.inactiveCount >= VALLEY_CFG.inactiveDrop) {
-        if (this.activeBuffer.length >= 6) {
+        if (this.activeBuffer.length >= 5) {
           this._commitBuffer(frame.t, false);
         }
+        this.activeBuffer = [];
         this.activeSpeeds = [];
         this.activePts = [];
-        this.activeBuffer = [];
-        this._resetValley();
         this.inactiveCount = 0;
+        this._resetValley();
       }
     }
   }
 
   flush() {
-    const minFlush = (this.mode === 'webcam' || this.mode === 'video') ? 6 : 4;
+    const minFlush = (this.mode === 'webcam' || this.mode === 'video') ? 5 : 4;
     if (this.activeBuffer.length >= minFlush) {
       const lastT = this.activeBuffer[this.activeBuffer.length - 1].t;
       this._commitBuffer(lastT, false);
     }
+    this.activeBuffer = [];
     this.activeSpeeds = [];
     this.activePts = [];
     this._resetValley();
-    this.activeBuffer = [];
     return {
       tokens: this.tokens,
       facial: summarizeUtteranceFacialGrammar(this.allFrames),
     };
   }
 
+  _commitBuffer(nowT, deduplicateHold) {
     const seg = this.activeBuffer;
     this.activeBuffer = [];
     this.activeSpeeds = [];
