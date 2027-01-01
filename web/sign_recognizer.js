@@ -955,8 +955,8 @@ export class SignStreamRecognizer {
 
   _commitSegment(seg, nowT, deduplicateHold) {
     if (!seg || seg.length < 4) return;
-  _commitBuffer(nowT, deduplicateHold) {
     const prevGloss = this.tokens.length ? this.tokens[this.tokens.length - 1].gloss : null;
+    const isLiveStream = this.mode === 'webcam' || this.mode === 'video';
     const rejectUnknown = this.rejectUnknown !== undefined ? this.rejectUnknown : isLiveStream;
     const pred = classifySignWindow(seg, {
       zScale: this.zScale,
@@ -968,7 +968,6 @@ export class SignStreamRecognizer {
       if (this.onUnknown) this.onUnknown({ ...pred, time: nowT });
       return;
     }
-    const isLiveStream = this.mode === 'webcam' || this.mode === 'video';
     if (prevGloss === pred.gloss && (deduplicateHold ? nowT - this.lastEmitTime < 1.8 : (isLiveStream && nowT - this.lastEmitTime < 1.05))) {
       return;
     }
@@ -1058,33 +1057,36 @@ export async function loadMediaPipeTracker(onStatus) {
     'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm'
   );
   if (onStatus) onStatus('Initializing Hand, Pose & Face landmarkers…');
+  const createWithFallback = async (Cls, modelAssetPath, extra = {}) => {
+    for (const delegate of ['GPU', 'CPU']) {
+      try {
+        return await Cls.createFromOptions(vision, {
+          baseOptions: { modelAssetPath, delegate },
+          runningMode: 'VIDEO',
+          ...extra,
+        });
+      } catch { /* retry on CPU */ }
+    }
+    return null;
+  };
   const [handLandmarker, poseLandmarker, faceLandmarker] = await Promise.all([
-    mp.HandLandmarker.createFromOptions(vision, {
-      baseOptions: {
-        modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task',
-        delegate: 'GPU',
-      },
-      runningMode: 'VIDEO',
-      numHands: 2,
-    }),
-    mp.PoseLandmarker.createFromOptions(vision, {
-      baseOptions: {
-        modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task',
-        delegate: 'GPU',
-      },
-      runningMode: 'VIDEO',
-      numPoses: 1,
-    }).catch(() => null),
-    mp.FaceLandmarker.createFromOptions(vision, {
-      baseOptions: {
-        modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task',
-        delegate: 'GPU',
-      },
-      runningMode: 'VIDEO',
-      numFaces: 1,
-      outputFaceBlendshapes: true,
-    }).catch(() => null),
+    createWithFallback(
+      mp.HandLandmarker,
+      'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task',
+      { numHands: 2 }
+    ),
+    createWithFallback(
+      mp.PoseLandmarker,
+      'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task',
+      { numPoses: 1 }
+    ),
+    createWithFallback(
+      mp.FaceLandmarker,
+      'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task',
+      { numFaces: 1, outputFaceBlendshapes: true }
+    ),
   ]);
+  if (!handLandmarker) throw new Error('HandLandmarker failed to initialize on GPU and CPU.');
   mpCache = {
     detectVideoFrame(videoEl, tsMs) {
       const hRes = handLandmarker.detectForVideo(videoEl, tsMs);
@@ -1120,11 +1122,23 @@ export async function loadMediaPipeTracker(onStatus) {
       for (const c of cats) {
         blendshapes[c.categoryName] = c.score;
       }
-      const midShoulderX = (ls[0] + rs[0]) * 0.5;
-      const sw = Math.hypot(ls[0] - rs[0], ls[1] - rs[1]) || 0.28;
-      const headYaw = Math.max(-0.8, Math.min(0.8, (nose[0] - midShoulderX) / (sw * 0.45)));
+      // Use FaceLandmarker landmarks (nose tip vs outer eye corners) when a face is tracked;
+      // fall back to null instead of noisy Pose shoulder-midpoint jitter.
+      let headYaw = null;
+      const fLm = fRes?.faceLandmarks?.[0] || null;
+      if (fLm && fLm[1] && fLm[33] && fLm[263]) {
+        const eyeMidX = (fLm[33].x + fLm[263].x) * 0.5;
+        const eyeSpan = Math.abs(fLm[263].x - fLm[33].x);
+        if (eyeSpan > 0.01) {
+          headYaw = Math.max(-0.8, Math.min(0.8, (fLm[1].x - eyeMidX) / (eyeSpan * 0.5)));
+        }
+      }
+      const vw = Number(videoEl?.videoWidth || videoEl?.width || 0);
+      const vh = Number(videoEl?.videoHeight || videoEl?.height || 0);
+      const aspect = vw > 0 && vh > 0 ? vw / vh : 1.0;
       return {
         t: tsMs / 1000,
+        aspect,
         pose: {
           leftShoulder: ls,
           rightShoulder: rs,
