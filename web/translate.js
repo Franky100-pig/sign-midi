@@ -79,6 +79,7 @@ let detectedFacial = { cue: 'brow_furrow', cc20: 64, cc21: 118, headShake: 0 };
 let streamRecognizer = null;
 let webcamStream = null;
 let lastVideoTime = -1;
+let uploadedObjectUrl = null; // blob URL backing a user-uploaded local video (revoked when replaced/left)
 
 function showToast(msg) {
   const el = $('bridge-toast');
@@ -373,6 +374,12 @@ function updateSlrReconstruction() {
   if ($('slr-trace')) $('slr-trace').textContent = res.ruleTrace;
 }
 
+function revokeUploadedObjectUrl() {
+  if (!uploadedObjectUrl) return;
+  URL.revokeObjectURL(uploadedObjectUrl);
+  uploadedObjectUrl = null;
+}
+
 function stopWebcamAndVideo() {
   if (webcamStream) {
     webcamStream.getTracks().forEach((t) => t.stop());
@@ -463,6 +470,7 @@ async function buildSlr3dPhrase(clipSpec) {
 
 async function startLibraryClip(idx) {
   stopWebcamAndVideo();
+  revokeUploadedObjectUrl();
   slrMode = 'library';
   activeLibClip = SIGN_LIBRARY_CLIPS[idx] || SIGN_LIBRARY_CLIPS[0];
   document.querySelectorAll('#slr-clip-chips .sample-chip').forEach((b, i) => {
@@ -503,6 +511,8 @@ function expressionForSlrTime(clipSpec, tSec) {
 
 async function startVideoFileOrUrl(srcUrl, displayLabel) {
   stopWebcamAndVideo();
+  // Drop the blob URL of a previous local upload once it is no longer the source being shown.
+  if (uploadedObjectUrl && uploadedObjectUrl !== srcUrl) revokeUploadedObjectUrl();
   slrMode = 'video';
   document.querySelectorAll('#slr-clip-chips .sample-chip').forEach((b) => b.classList.remove('active'));
   if ($('slr-now-gloss')) $('slr-now-gloss').textContent = 'Loading video…';
@@ -537,6 +547,7 @@ async function startVideoFileOrUrl(srcUrl, displayLabel) {
     if ($('slr-play')) $('slr-play').textContent = 'Pause';
     if ($('slr-now-gloss')) $('slr-now-gloss').textContent = displayLabel;
   } catch (err) {
+    if (uploadedObjectUrl === srcUrl) revokeUploadedObjectUrl();
     showToast(`Video note: ${err.message || 'Falling back to 3D library signer.'}`);
     startLibraryClip(0);
   }
@@ -556,6 +567,7 @@ async function toggleLiveWebcam() {
 
   try {
     stopWebcamAndVideo();
+    revokeUploadedObjectUrl(); // leaving an uploaded video (or its ended preview) for the camera
     if ($('slr-now-gloss')) $('slr-now-gloss').textContent = 'Starting camera…';
     const [, stream] = await Promise.all([
       loadMediaPipeTracker((msg) => showToast(msg)),
@@ -801,7 +813,9 @@ async function boot() {
   $('slr-file-input')?.addEventListener('change', (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    revokeUploadedObjectUrl(); // release the blob URL of the previous upload
     const objUrl = URL.createObjectURL(file);
+    uploadedObjectUrl = objUrl;
     startVideoFileOrUrl(objUrl, file.name);
   });
 
