@@ -440,8 +440,8 @@ function applyUiMode(mode, persist = true) {
   if ($('nav-examples')) $('nav-examples').textContent = isEdu ? 'Learn Examples' : 'Worked Examples';
   if ($('nav-symbols')) $('nav-symbols').textContent = isEdu ? 'Hand Explorer' : 'Symbol Lab';
   if ($('nav-bridge')) $('nav-bridge').textContent = isEdu ? 'Live Bridge' : 'Live Bridge (Preview)';
-  if ($('toggle-grammar')) $('toggle-grammar').textContent = isEdu ? 'Statement ↔ Question Face' : 'Toggle statement ↔ question';
-  if ($('seq-lbl-text')) $('seq-lbl-text').textContent = isEdu ? 'Type Signs to Play:' : 'Sequence Input:';
+  if ($('toggle-grammar')) $('toggle-grammar').textContent = isEdu ? 'Statement / Question' : 'Toggle statement ↔ question';
+  if ($('seq-lbl-text')) $('seq-lbl-text').textContent = isEdu ? 'Type signs:' : 'Sequence Input:';
   if ($('seq-run')) $('seq-run').textContent = isEdu ? 'Play Sequence' : 'Compile & Play';
   if ($('seq-input')) {
     $('seq-input').placeholder = isEdu
@@ -449,7 +449,7 @@ function applyUiMode(mode, persist = true) {
       : 'Type signs or {phoneme} blocks, e.g. YOU -> GO -> WHERE?   or   {1H imrp:flat @TRUNK >circle}';
   }
   if ($('vp-b-title')) {
-    $('vp-b-title').textContent = isEdu ? '3D ASL Signer (Natural Rhythm & Expression)' : 'SignMIDI expressive';
+    $('vp-b-title').textContent = isEdu ? '3D Signer' : 'SignMIDI expressive';
   }
   if (persist) {
     try { sessionStorage.setItem('signmidi_ui_mode', uiMode); } catch {}
@@ -468,7 +468,7 @@ if ($('compare-robot')) {
     compareRoboticInEdu = !compareRoboticInEdu;
     $('viewports')?.classList.toggle('split-compare', compareRoboticInEdu);
     $('compare-robot').classList.toggle('compare-on', compareRoboticInEdu);
-    $('compare-robot').textContent = compareRoboticInEdu ? 'Hide Robotic Side-by-Side' : 'Compare vs. Robotic';
+    $('compare-robot').textContent = compareRoboticInEdu ? 'Hide Robot' : 'Compare Robot';
     requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
   };
 }

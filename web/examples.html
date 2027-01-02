@@ -144,6 +144,44 @@
       .layout { grid-template-columns: 1fr; }
       .ex-list { max-height: 280px; }
     }
+
+    details.more-info {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #111620;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    details.more-info > summary {
+      cursor: pointer;
+      color: var(--blue);
+      font-weight: 600;
+      font-size: 12.5px;
+      list-style: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      user-select: none;
+    }
+    details.more-info > summary::-webkit-details-marker { display: none; }
+    details.more-info > summary::before {
+      content: '▸';
+      font-size: 11px;
+      transition: transform .15s;
+      display: inline-block;
+    }
+    details.more-info[open] > summary::before { transform: rotate(90deg); }
+    details.more-info > .more-body {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      line-height: 1.5;
+      color: var(--text);
+    }
+
+    .meaning-box .more-info { margin-top: 8px; }
   </style>
 </head>
 <body data-ui="education">
@@ -155,7 +193,7 @@
   <header>
     <div>
       <h1><span>SignMIDI</span> · <span id="hdr-title">Learn Examples</span></h1>
-      <div class="sub edu-only">Pick any everyday ASL word or sentence, slow down the speed, and follow the step-by-step hand &amp; face guide.</div>
+      <div class="sub edu-only">Pick a word. Slow down. Watch and copy.</div>
       <div class="sub expert-only">Real everyday ASL words &amp; grammatical sentences — see the exact meaning, 3D signing motion, and 9-byte symbolic anatomy side by side</div>
     </div>
     <div class="spacer"></div>
@@ -176,7 +214,7 @@
   <section class="seq-bar-wrap" aria-label="Live SignMIDI sequence compiler">
     <div class="seq-card">
       <div class="seq-row">
-        <label class="seq-label" for="seq-input" id="seq-lbl-text">Type a Sign Sequence:</label>
+        <label class="seq-label" for="seq-input" id="seq-lbl-text">Type signs:</label>
         <input
           id="seq-input"
           class="seq-input"
@@ -185,10 +223,10 @@
           placeholder="e.g. HELLO -> NICE -> MEET -> YOU   or   PLEASE -> AGAIN"
           value="HELLO [warm] -> NICE -> MEET -> YOU"
         />
-        <button id="seq-run" class="primary">Play Sequence</button>
+        <button id="seq-run" class="primary">Play</button>
       </div>
       <div class="seq-presets" id="seq-presets">
-        <span>Quick examples:</span>
+        <span>Try:</span>
       </div>
       <div id="seq-feedback" class="seq-feedback" role="alert" aria-live="polite"></div>
     </div>
@@ -197,9 +235,9 @@
   <div class="layout">
     <!-- Left Column: Curated Words & Sentences Catalog -->
     <section class="card">
-      <div class="card-head"><span id="lib-title">ASL Practice Library</span> <span class="tag" id="lib-count">35 words</span></div>
+      <div class="card-head"><span id="lib-title">Words &amp; Sentences</span> <span class="tag" id="lib-count">35 words</span></div>
       <div class="mode-switch">
-        <button class="mode-btn active" id="mode-words">Common Words (35)</button>
+        <button class="mode-btn active" id="mode-words">Words (35)</button>
         <button class="mode-btn" id="mode-sentences">Sentences (14)</button>
       </div>
       <div class="cat-pills" id="cat-pills"></div>
@@ -209,7 +247,7 @@
     <!-- Center Column: 3D Studio-Clay Interpreter + Live Phrase Strip + Mini Roll -->
     <section class="card">
       <div class="card-head">
-        <span id="stage-heading">Word Performance</span>
+        <span id="stage-heading">Watch</span>
         <span class="tag expert-only" id="src-badge">CC0 Optical Mocap</span>
       </div>
       <div class="stage-wrap" id="stage">
@@ -238,7 +276,7 @@
           <input id="rate" type="range" min="0.20" max="1.50" step="0.05" value="0.75" aria-label="Fine playback speed" title="Fine speed slider (0.20× – 1.50×, or press [ / ])" />
           <span class="speed-val" id="rate-val">0.75×</span>
         </div>
-        <button id="toggle-nmf" class="accent" title="Toggle facial expressions &amp; head movements on/off">Facial Expression: ON</button>
+        <button id="toggle-nmf" class="accent" title="Show or hide face moves">Face: ON</button>
         <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Timeline scrubber" />
         <span id="clock">0.00 / 1.20 s</span>
       </div>
@@ -249,17 +287,21 @@
 
     <!-- Right Column: Step-by-Step Sign Guide (Education) / 9-Byte Symbolic Anatomy (Expert) -->
     <section class="card">
-      <div class="card-head"><span id="ins-head-title">How to Sign This</span> <span class="tag" id="inspected-tag">Step 1</span></div>
+      <div class="card-head"><span id="ins-head-title">How to Sign</span> <span class="tag" id="inspected-tag">Step 1</span></div>
       <div class="inspector-body">
         <div class="meaning-box">
           <h2>
             <span id="ins-title">HELLO — Hello / Hi</span>
             <span class="sub-tag" id="ins-sub">Greeting · Temple Salute</span>
           </h2>
-          <div class="choreo" id="ins-choreo"></div>
+          <details class="more-info" data-edu-fold>
+            <summary>Need more info?</summary>
+            <div class="more-body">
+              <div class="choreo" id="ins-choreo"></div>
+              <div class="insight-box" id="ins-insight"></div>
+            </div>
+          </details>
         </div>
-
-        <div class="insight-box" id="ins-insight"></div>
 
         <div class="byte-strip expert-only">
           <span class="lbl">9-Byte SignNote Hex:</span>
@@ -268,47 +310,47 @@
 
         <div class="anat-grid">
           <div class="anat-cell" style="grid-column: span 2;">
-            <div class="k" id="lbl-handshape">Active Fingers &amp; Curl</div>
+            <div class="k" id="lbl-handshape">Fingers</div>
             <div class="v" id="anat-handshape">All 5 Digits · Flat / Adducted</div>
             <div class="finger-viz" id="finger-viz"></div>
             <div class="s expert-only" id="anat-handshape-code">mask = 31 (0b11111) · flexion = 2 (FLAT)</div>
           </div>
 
           <div class="anat-cell">
-            <div class="k" id="lbl-signtype">One or Two Hands</div>
+            <div class="k" id="lbl-signtype">Hands</div>
             <div class="v" id="anat-signtype">One-Handed</div>
             <div class="s expert-only" id="anat-signtype-code">sign_type = 0</div>
           </div>
 
           <div class="anat-cell">
-            <div class="k" id="lbl-location">Body Position</div>
+            <div class="k" id="lbl-location">Place</div>
             <div class="v" id="anat-location">Head / Temple</div>
             <div class="s expert-only" id="anat-location-code">major_location = 0</div>
           </div>
 
           <div class="anat-cell">
-            <div class="k" id="lbl-movement">Hand Path</div>
+            <div class="k" id="lbl-movement">Move</div>
             <div class="v" id="anat-movement">Straight Stroke</div>
             <div class="s expert-only" id="anat-movement-code">movement_type = 1</div>
           </div>
 
           <div class="anat-cell">
-            <div class="k" id="lbl-dynamics">Motion Feel</div>
+            <div class="k" id="lbl-dynamics">Feel</div>
             <div class="v" id="anat-dynamics">Conversational · Linear</div>
             <div class="s expert-only" id="anat-dynamics-code">vel=84 · CC71=70 · CC74=64</div>
           </div>
 
           <div class="anat-cell" style="grid-column: span 2;">
-            <div class="k" id="lbl-nmf">Facial Expression &amp; Head</div>
+            <div class="k" id="lbl-nmf">Face</div>
             <div class="v" id="anat-nmf">Warm / Friendly Brow Lift</div>
             <div class="s expert-only" id="anat-nmf-code">CC20=96 · CC21=64 · CC22=64</div>
           </div>
         </div>
 
         <div class="cta-col">
-          <button id="open-lab" class="primary" style="padding: 9px 12px; font-size: 13px;">Inspect Handshape Close-Up →</button>
+          <button id="open-lab" class="primary" style="padding: 9px 12px; font-size: 13px;">See Hand Close →</button>
           <div class="cta-row">
-            <button id="open-studio">Compare in Studio →</button>
+            <button id="open-studio">Open in Studio →</button>
             <button id="dl-smid" class="expert-only">Download .smid</button>
             <button id="dl-json" class="expert-only">Download .json</button>
           </div>

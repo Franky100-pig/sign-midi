@@ -117,6 +117,42 @@
     body[data-ui="education"] button { min-height: 36px; }
 
     @media (max-width: 820px) { .viewports { grid-template-columns: 1fr !important; } }
+
+    details.more-info {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #111620;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    details.more-info > summary {
+      cursor: pointer;
+      color: var(--blue);
+      font-weight: 600;
+      font-size: 12.5px;
+      list-style: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      user-select: none;
+    }
+    details.more-info > summary::-webkit-details-marker { display: none; }
+    details.more-info > summary::before {
+      content: '▸';
+      font-size: 11px;
+      transition: transform .15s;
+      display: inline-block;
+    }
+    details.more-info[open] > summary::before { transform: rotate(90deg); }
+    details.more-info > .more-body {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      line-height: 1.5;
+      color: var(--text);
+    }
   </style>
 </head>
 <body data-ui="education">
@@ -128,7 +164,7 @@
   <header>
     <div>
       <h1><span>SignMIDI</span> · <span id="hdr-title">Sign Studio</span></h1>
-      <div class="sub edu-only">Type English words to watch natural 3D ASL signing, slow down the speed, and observe facial expressions.</div>
+      <div class="sub edu-only">Type signs. Press Play. Watch the hands and face.</div>
       <div class="sub expert-only">Seamless Studio-Clay SkinnedMesh interpreter (LBS sweater &amp; hands + 3D NMF brow/gaze rig) driven by CC0 ASL mocap &amp; SignMIDI CH3</div>
     </div>
     <div class="spacer"></div>
@@ -146,7 +182,7 @@
       <div class="badge">.smid <b id="smid-size">189 B</b></div>
     </div>
     <label class="btn expert-only">Load .smid / .json<input id="file" type="file" accept=".smid,.json,.smid.json" /></label>
-    <button id="toggle-grammar" class="accent">Statement ↔ Question Face</button>
+    <button id="toggle-grammar" class="accent">Statement / Question</button>
     <div class="mode-switch-pill" role="group" aria-label="View mode">
       <button type="button" id="ui-edu" class="active" title="Clean, distraction-free learning interface">Education</button>
       <button type="button" id="ui-exp" title="Full technical SignMIDI inspector, byte metrics &amp; DAW CC curves">Expert</button>
@@ -156,7 +192,7 @@
   <main>
     <section class="seq-box" aria-label="Live SignMIDI sequence input">
       <div class="seq-row">
-        <label class="seq-lbl" for="seq-input" id="seq-lbl-text">Type Signs to Play:</label>
+        <label class="seq-lbl" for="seq-input" id="seq-lbl-text">Type signs:</label>
         <input
           id="seq-input"
           class="seq-in"
@@ -165,10 +201,10 @@
           placeholder="e.g. HELLO -> NICE -> MEET -> YOU   or   PLEASE -> AGAIN"
           value="YOU -> GO -> WHERE?"
         />
-        <button id="seq-run" class="primary">Play Sequence</button>
+        <button id="seq-run" class="primary">Play</button>
       </div>
       <div class="seq-chips" id="seq-presets">
-        <span>Try an example:</span>
+        <span>Try:</span>
       </div>
       <div id="seq-feedback" class="seq-msg" role="alert" aria-live="polite"></div>
     </section>
@@ -182,9 +218,9 @@
       <section class="viewport" id="vp-b">
         <div class="vp-head">
           <span class="dot exp"></span>
-          <span class="vp-title" id="vp-b-title">3D ASL Signer (Natural Rhythm &amp; Expression)</span>
+          <span class="vp-title" id="vp-b-title">3D Signer</span>
           <span class="vp-tag expert-only">CC11/71/74 kinematics · 3D NMF + trail</span>
-          <button type="button" id="compare-robot" class="edu-only" style="margin-left:auto; padding:4px 10px; font-size:12px;">Compare vs. Robotic</button>
+          <button type="button" id="compare-robot" class="edu-only" style="margin-left:auto; padding:4px 10px; font-size:12px;">Compare Robot</button>
         </div>
         <div class="stage" id="stage-b"><div class="loading" id="load-b">Loading avatar…</div><div class="stage-badge" id="badge-b"><b>—</b><span class="sym-params expert-only"></span></div></div>
         <div class="vp-foot">
@@ -222,9 +258,9 @@
 
     <!-- Education Mode Simplified Word Sequence Strip (S7: words only, zero curves) -->
     <section class="edu-word-bar edu-only" id="edu-word-bar" aria-label="Word sequence">
-      <span class="edu-word-lbl">Words in Phrase:</span>
+      <span class="edu-word-lbl">Words:</span>
       <div class="edu-word-items" id="edu-word-items"></div>
-      <span class="edu-word-hint">Click any word to jump straight to that sign</span>
+      <details class="more-info edu-only"><summary>Need more info?</summary><div class="more-body">Tap a word to jump there. Slow down with the speed buttons. Press Statement / Question to watch the eyebrows change.</div></details>
     </section>
 
     <!-- Expert Mode Full 5-Lane DAW Piano Roll -->

@@ -182,12 +182,12 @@ const MOVEMENTS_EDU = [
   'Back & Forth', 'Zigzag', 'Wrist Twist Only', 'Other',
 ];
 const CATEGORY_EDU_LABELS = {
-  'Handshape': 'Handshape',
-  'Location': 'Body Position',
-  'Movement': 'Movement',
-  'SignType': 'One / Two Hands',
-  'NMF / CC': 'Expression & Style',
-  'Word / Gloss': 'Common Signs',
+  'Handshape': 'Hand',
+  'Location': 'Place',
+  'Movement': 'Move',
+  'SignType': 'Hands',
+  'NMF / CC': 'Face',
+  'Word / Gloss': 'Words',
 };
 
 let uiMode = 'education';
@@ -376,7 +376,7 @@ function composerChanged() {
   $('source').textContent = state.source;
   $('sym-title').textContent = isEdu ? 'Custom Hand & Face Pose' : 'Custom SignNote · CH0 + CH2/CH3';
   $('sym-desc').textContent = isEdu
-    ? 'Live custom pose: toggle individual fingers, choose where the hand sits and how it moves, or adjust facial expressions and motion feel!'
+    ? 'Tap fingers. Pick a place and move. Drag sliders to change the face.'
     : 'Live phoneme synthesis: selected fingers + flexion drive the 15 finger joints; major location + movement + CC74 arc drive 2-bone analytical arm IK; CC11/CC71 drive groove & muscular crispness; CC20–23 drive 3D brow/gaze grammar.';
   $('sym-chips').innerHTML = [
     `<span class="chip">mask=${state.selected_fingers}</span>`,
@@ -396,42 +396,43 @@ function applyUiMode(nextMode, persist = true) {
   $('ui-edu')?.classList.toggle('active', isEdu);
   $('ui-exp')?.classList.toggle('exp-active', !isEdu);
 
-  if ($('hdr-title')) $('hdr-title').textContent = isEdu ? 'Hand & Expression Explorer' : 'Standard Symbol Lab';
+  if ($('hdr-title')) $('hdr-title').textContent = isEdu ? 'Hand Explorer' : 'Standard Symbol Lab';
   if ($('nav-studio')) $('nav-studio').textContent = isEdu ? 'Studio' : 'Studio (A/B + Piano Roll)';
   if ($('nav-examples')) $('nav-examples').textContent = isEdu ? 'Learn Examples' : 'Worked Examples';
   if ($('nav-symbols')) $('nav-symbols').textContent = isEdu ? 'Hand Explorer' : 'Symbol Lab';
   if ($('nav-bridge')) $('nav-bridge').textContent = isEdu ? 'Live Bridge' : 'Live Bridge (Preview)';
-  if ($('cat-head-title')) $('cat-head-title').textContent = isEdu ? 'Building Blocks' : 'Standard symbols';
-  if ($('stage-card-title')) $('stage-card-title').textContent = isEdu ? '3D Hand & Face View' : 'Avatar renderer';
-  if ($('comp-head-title')) $('comp-head-title').textContent = isEdu ? 'Try Customizing Hands & Face' : 'Compose a SignNote';
+  if ($('cat-head-title')) $('cat-head-title').textContent = isEdu ? 'Parts' : 'Standard symbols';
+  if ($('stage-card-title')) $('stage-card-title').textContent = isEdu ? '3D Hand' : 'Avatar renderer';
+  if ($('comp-head-title')) $('comp-head-title').textContent = isEdu ? 'Make Your Own' : 'Compose a SignNote';
 
   document.querySelectorAll('.fg-lbl').forEach((sp) => {
     sp.textContent = isEdu ? sp.dataset.friendly : sp.dataset.short;
   });
 
   const labelPairs = [
-    ['lbl-c-flexion', 'Finger Curl', 'Flexion'],
-    ['lbl-c-signtype', 'One or Two Hands', 'Sign type'],
-    ['lbl-c-location', 'Body Position', 'Location'],
-    ['lbl-c-movement', 'Hand Path', 'Movement'],
-    ['lbl-c-cc11', 'Motion Tempo', 'CC11 speed'],
-    ['lbl-c-cc71', 'Motion Crispness', 'CC71 tension'],
-    ['lbl-c-cc74', 'Path Curve', 'CC74 arc'],
-    ['lbl-c-cc20', 'Eyebrow Raise', 'CC20 raise'],
-    ['lbl-c-cc21', 'Eyebrow Furrow', 'CC21 furrow'],
+    ['lbl-c-flexion', 'Curl', 'Flexion'],
+    ['lbl-c-signtype', 'Hands', 'Sign type'],
+    ['lbl-c-location', 'Place', 'Location'],
+    ['lbl-c-movement', 'Move', 'Movement'],
+    ['lbl-c-cc11', 'Speed', 'CC11 speed'],
+    ['lbl-c-cc71', 'Snap', 'CC71 tension'],
+    ['lbl-c-cc74', 'Curve', 'CC74 arc'],
+    ['lbl-c-cc20', 'Brows Up', 'CC20 raise'],
+    ['lbl-c-cc21', 'Brows Down', 'CC21 furrow'],
     ['lbl-c-cc22', 'Head Turn', 'CC22 yaw'],
-    ['lbl-c-cc23', 'Mouth Opening', 'CC23 mouth'],
+    ['lbl-c-cc23', 'Mouth', 'CC23 mouth'],
   ];
   for (const [id, eduText, expText] of labelPairs) {
     if ($(id)) $(id).textContent = isEdu ? eduText : expText;
   }
-  if ($('reset')) $('reset').textContent = isEdu ? 'Reset to Default' : 'Reset';
+  if ($('reset')) $('reset').textContent = 'Reset';
 
   tabsEl.querySelectorAll('.tab').forEach((t) => {
     const cat = t.dataset.cat;
     t.textContent = isEdu ? (CATEGORY_EDU_LABELS[cat] ?? cat) : cat;
   });
 
+  document.querySelectorAll('details[data-edu-fold]').forEach((d) => { d.open = !isEdu; });
   populateAllSelects();
   renderList();
   if (activeSymbol) showSymbol(activeSymbol, currentCategory);
@@ -650,7 +651,7 @@ async function boot() {
     $('source').textContent = 'worked example → phoneme tweak';
     $('sym-title').textContent = isEdu ? `Explore Sign Details · ${lbl}` : `Tweak Worked Example · ${lbl}`;
     $('sym-desc').textContent = isEdu
-      ? `Inspecting the handshape and motion of "${lbl}". Try changing Finger Curl on the right (for example, Flat Together ↔ Closed Fist turns PLEASE into SORRY) or slow down the speed!`
+      ? `Watch "${lbl}". Change Curl on the right. Slow down to see each finger.`
       : `Loaded phonological parameters from "${lbl}". Try flipping Flexion (e.g. Flat ↔ Closed for PLEASE ↔ SORRY), CC71 Tension, or CC74 Arc to see how 1 byte alters performance!`;
     $('sym-chips').innerHTML = [
       `<span class="chip">mask=${state.selected_fingers}</span>`,

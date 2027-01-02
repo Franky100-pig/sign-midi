@@ -42,6 +42,41 @@ const MOVEMENT_LABELS = [
   'Internal Wrist / Finger Twist',
   'Other Trajectory',
 ];
+const EDU_SIGN_TYPE_LABELS = [
+  'One hand',
+  'Two hands (take turns)',
+  'Two hands (together)',
+  'Two hands (same shape)',
+  'Two hands (one base)',
+];
+const EDU_FLEXION_LABELS = [
+  'Open',
+  'Bent',
+  'Flat together',
+  'Curved',
+  'Fist',
+  'Crossed',
+  'Stacked',
+  'Other',
+];
+const EDU_LOCATION_LABELS = [
+  'Head / Face',
+  'Chest / Body',
+  'Other arm',
+  'Other hand',
+  'Front space',
+  'Other',
+];
+const EDU_MOVEMENT_LABELS = [
+  'Hold still',
+  'Straight line',
+  'Curve',
+  'Circle',
+  'Back and forth',
+  'Zigzag',
+  'Twist',
+  'Other',
+];
 const FINGER_DEFS = [
   { bit: 1, short: 'Thumb' },
   { bit: 2, short: 'Index' },
@@ -135,10 +170,10 @@ function formatNoteHex(note) {
   return bytes.map((b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
 }
 
-function fingerSummaryText(mask) {
-  if (mask === 31) return 'All 5 Digits (Thumb–Pinky)';
-  if (mask === 30) return '4 Fingers (Index–Pinky)';
-  if (mask === 0) return 'No Extended Digits (Fist)';
+function fingerSummaryText(mask, isEdu = false) {
+  if (mask === 31) return isEdu ? 'All 5 fingers' : 'All 5 Digits (Thumb–Pinky)';
+  if (mask === 30) return isEdu ? '4 fingers' : '4 Fingers (Index–Pinky)';
+  if (mask === 0) return isEdu ? 'Fist' : 'No Extended Digits (Fist)';
   const names = FINGER_DEFS.filter((f) => (mask & f.bit) !== 0).map((f) => f.short);
   return names.join(' + ');
 }
@@ -153,16 +188,18 @@ function describeNMF(score, note) {
   const hasShake = (c22Max - c22Min) >= 20;
 
   let label = 'Neutral Relaxed Face';
-  if (c21 >= 90 && hasShake) label = 'Wh-Question Furrow + Subtle Head Turn';
-  else if (c21 >= 90) label = 'Wh-Question Brow Furrow (Grammatical Marker)';
-  else if (c20 >= 95) label = 'Yes/No Question Brow Raise (Polar Marker)';
-  else if (hasShake) label = 'Negation Side-to-Side Headshake (CC22)';
-  else if (c21 >= 78) label = 'Apologetic / Concerned Brow Knit';
-  else if (c20 >= 76) label = 'Warm / Friendly Brow Lift';
+  let eduLabel = 'Relaxed face';
+  if (c21 >= 90 && hasShake) { label = 'Wh-Question Furrow + Subtle Head Turn'; eduLabel = 'Brows down + head turn'; }
+  else if (c21 >= 90) { label = 'Wh-Question Brow Furrow (Grammatical Marker)'; eduLabel = 'Brows down (question)'; }
+  else if (c20 >= 95) { label = 'Yes/No Question Brow Raise (Polar Marker)'; eduLabel = 'Brows up (question)'; }
+  else if (hasShake) { label = 'Negation Side-to-Side Headshake (CC22)'; eduLabel = 'Head shake (no/not)'; }
+  else if (c21 >= 78) { label = 'Apologetic / Concerned Brow Knit'; eduLabel = 'Sorry / worried face'; }
+  else if (c20 >= 76) { label = 'Warm / Friendly Brow Lift'; eduLabel = 'Friendly smile'; }
 
   return {
     label,
-    code: `CC20=${c20} · CC21=${c21} · CC22=${hasShake ? `${c22Min}↔${c22Max}` : '64'}`,
+    eduLabel,
+    code: `CC20=${c20} · CC21=${c21} · CC22=${hasShake ? `${c22Min}↔${c22Max}` : '64'}`, 
     c20,
     c21,
     c22: hasShake ? c22Min : 64,
@@ -285,7 +322,7 @@ function updateInspector(noteIdx) {
   }
 
   $('ins-hex').textContent = formatNoteHex(note);
-  $('anat-handshape').textContent = `${fingerSummaryText(note.selected_fingers)} · ${FLEXION_LABELS[note.flexion]}`;
+  $('anat-handshape').textContent = `${fingerSummaryText(note.selected_fingers, isEdu)} · ${(isEdu ? EDU_FLEXION_LABELS : FLEXION_LABELS)[note.flexion]}`;
   $('anat-handshape-code').textContent = `mask = ${note.selected_fingers} (0b${note.selected_fingers.toString(2).padStart(5, '0')}) · flexion = ${note.flexion}`;
 
   const fViz = $('finger-viz');
@@ -294,25 +331,25 @@ function updateInspector(noteIdx) {
     return `<span class="f-pill ${on ? 'on' : ''}">${f.short}</span>`;
   }).join('');
 
-  $('anat-signtype').textContent = SIGN_TYPE_LABELS[note.sign_type] ?? `Type ${note.sign_type}`;
+  $('anat-signtype').textContent = (isEdu ? EDU_SIGN_TYPE_LABELS : SIGN_TYPE_LABELS)[note.sign_type] ?? `Type ${note.sign_type}`;
   $('anat-signtype-code').textContent = `sign_type = ${note.sign_type}`;
 
-  $('anat-location').textContent = LOCATION_LABELS[note.major_location] ?? `Loc ${note.major_location}`;
+  $('anat-location').textContent = (isEdu ? EDU_LOCATION_LABELS : LOCATION_LABELS)[note.major_location] ?? `Loc ${note.major_location}`;
   $('anat-location-code').textContent = `major_location = ${note.major_location} · minor = ${note.minor_location ?? 0}`;
 
-  $('anat-movement').textContent = MOVEMENT_LABELS[note.movement_type] ?? `Move ${note.movement_type}`;
+  $('anat-movement').textContent = (isEdu ? EDU_MOVEMENT_LABELS : MOVEMENT_LABELS)[note.movement_type] ?? `Move ${note.movement_type}`;
   $('anat-movement-code').textContent = `movement_type = ${note.movement_type}`;
 
   const midTick = note.tick_on + note.duration * 0.45;
   const noteCC71 = Math.round(sampleCC(score, 71, midTick, 64));
   const noteCC74 = Math.round(sampleCC(score, 74, midTick, 64));
-  const arcDesc = noteCC74 >= 80 ? 'Upward Arc' : noteCC74 <= 48 ? 'Gentle Scoop' : 'Straight Path';
-  const tensDesc = noteCC71 >= 88 ? 'Crisp & Firm' : noteCC71 <= 46 ? 'Soft & Relaxed' : 'Natural Tempo';
+  const arcDesc = noteCC74 >= 80 ? 'Curve up' : noteCC74 <= 48 ? 'Curve down' : 'Straight';
+  const tensDesc = noteCC71 >= 88 ? 'Sharp' : noteCC71 <= 46 ? 'Soft' : 'Normal';
   $('anat-dynamics').textContent = `${tensDesc} · ${arcDesc}`;
   $('anat-dynamics-code').textContent = `vel=${note.velocity} · CC71=${noteCC71} · CC74=${noteCC74}`;
 
   const nmf = describeNMF(score, note);
-  $('anat-nmf').textContent = isEdu ? nmf.label.replace(/\s*\(CC\d+\)/g, '') : nmf.label;
+  $('anat-nmf').textContent = isEdu ? nmf.eduLabel : nmf.label;
   $('anat-nmf-code').textContent = nmf.code;
 
   renderTokenBar();
@@ -323,7 +360,7 @@ function renderTokenBar() {
   const bar = $('token-bar');
   const score = activeItem.score;
   const lexMap = new Map(score.lexicon.map((e) => [e.lex_id, e]));
-  bar.innerHTML = `<span class="lbl">${score.notes.length > 1 ? 'Click any word to jump:' : (isEdu ? 'Current Sign:' : 'Active SignNote:')}</span>`;
+  bar.innerHTML = `<span class="lbl">${score.notes.length > 1 ? 'Tap a word:' : (isEdu ? 'Sign:' : 'Active SignNote:')}</span>`;
 
   score.notes.forEach((n, idx) => {
     if (idx > 0) {
@@ -589,7 +626,7 @@ window.addEventListener('keydown', (e) => {
 function syncNmfButtonText() {
   if (!$('toggle-nmf')) return;
   if (uiMode === 'education') {
-    $('toggle-nmf').textContent = nmfEnabled ? 'Facial Expression: ON' : 'Facial Expression: OFF';
+    $('toggle-nmf').textContent = nmfEnabled ? 'Face: ON' : 'Face: OFF';
   } else {
     $('toggle-nmf').textContent = nmfEnabled ? 'CH3 Facial NMF: ON' : 'CH3 Facial NMF: FLAT';
   }
@@ -608,26 +645,27 @@ function applyUiMode(nextMode, persist = true) {
   if ($('nav-examples')) $('nav-examples').textContent = isEdu ? 'Learn Examples' : 'Worked Examples';
   if ($('nav-symbols')) $('nav-symbols').textContent = isEdu ? 'Hand Explorer' : 'Symbol Lab';
   if ($('nav-bridge')) $('nav-bridge').textContent = isEdu ? 'Live Bridge' : 'Live Bridge (Preview)';
-  if ($('lib-title')) $('lib-title').textContent = isEdu ? 'ASL Practice Library' : 'Curated ASL Library';
-  if ($('mode-words')) $('mode-words').textContent = `Common Words (${WORKED_WORDS.length})`;
+  if ($('lib-title')) $('lib-title').textContent = isEdu ? 'Words & Sentences' : 'Curated ASL Library';
+  if ($('mode-words')) $('mode-words').textContent = isEdu ? `Words (${WORKED_WORDS.length})` : `Common Words (${WORKED_WORDS.length})`;
   if ($('mode-sentences')) $('mode-sentences').textContent = isEdu ? `Sentences (${WORKED_SENTENCES.length})` : `Worked Sentences (${WORKED_SENTENCES.length})`;
-  if ($('seq-run')) $('seq-run').textContent = isEdu ? 'Play Sequence' : 'Compile & Play';
+  if ($('seq-run')) $('seq-run').textContent = isEdu ? 'Play' : 'Compile & Play';
   if ($('seq-input')) {
     $('seq-input').placeholder = isEdu
       ? 'e.g. HELLO -> NICE -> MEET -> YOU   or   PLEASE -> AGAIN'
       : 'e.g. HELLO [warm] -> NICE -> MEET -> YOU   or   {1H imrp:flat @TRUNK >circle}';
   }
-  if ($('ins-head-title')) $('ins-head-title').textContent = isEdu ? 'How to Sign This' : 'Meaning ↔ SignMIDI Byte Anatomy';
-  if ($('lbl-handshape')) $('lbl-handshape').textContent = isEdu ? 'Active Fingers & Curl' : 'Selected Fingers (5-Bit Mask) & Flexion';
-  if ($('lbl-signtype')) $('lbl-signtype').textContent = isEdu ? 'One or Two Hands' : 'Hand Coordination';
-  if ($('lbl-location')) $('lbl-location').textContent = isEdu ? 'Body Position' : 'Body Anchor Location';
-  if ($('lbl-movement')) $('lbl-movement').textContent = isEdu ? 'Hand Path' : 'Wrist Path Trajectory';
-  if ($('lbl-dynamics')) $('lbl-dynamics').textContent = isEdu ? 'Motion Feel' : 'CH2 Kinematics Groove';
-  if ($('lbl-nmf')) $('lbl-nmf').textContent = isEdu ? 'Facial Expression & Head' : 'CH3 Non-Manual Facial Grammar (Brows / Head / Mouth)';
-  if ($('open-lab')) $('open-lab').textContent = isEdu ? 'Inspect Handshape Close-Up →' : 'Tweak Note in Symbol Lab →';
-  if ($('open-studio')) $('open-studio').textContent = isEdu ? 'Compare in Studio →' : 'Compare Linear vs. Expressive in A/B Studio →';
+  if ($('ins-head-title')) $('ins-head-title').textContent = isEdu ? 'How to Sign' : 'Meaning ↔ SignMIDI Byte Anatomy';
+  if ($('lbl-handshape')) $('lbl-handshape').textContent = isEdu ? 'Fingers' : 'Selected Fingers (5-Bit Mask) & Flexion';
+  if ($('lbl-signtype')) $('lbl-signtype').textContent = isEdu ? 'Hands' : 'Hand Coordination';
+  if ($('lbl-location')) $('lbl-location').textContent = isEdu ? 'Place' : 'Body Anchor Location';
+  if ($('lbl-movement')) $('lbl-movement').textContent = isEdu ? 'Move' : 'Wrist Path Trajectory';
+  if ($('lbl-dynamics')) $('lbl-dynamics').textContent = isEdu ? 'Feel' : 'CH2 Kinematics Groove';
+  if ($('lbl-nmf')) $('lbl-nmf').textContent = isEdu ? 'Face' : 'CH3 Non-Manual Facial Grammar (Brows / Head / Mouth)';
+  if ($('open-lab')) $('open-lab').textContent = isEdu ? 'See Hand Close →' : 'Tweak Note in Symbol Lab →';
+  if ($('open-studio')) $('open-studio').textContent = isEdu ? 'Open in Studio →' : 'Compare Linear vs. Expressive in A/B Studio →';
 
   syncNmfButtonText();
+  document.querySelectorAll('details[data-edu-fold]').forEach((d) => { d.open = !isEdu; });
   if (activeItem?.score) updateInspector(inspectedNoteIdx);
   if (persist) {
     try { sessionStorage.setItem('signmidi_ui_mode', uiMode); } catch {}

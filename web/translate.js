@@ -331,7 +331,7 @@ function updateSlrReconstruction() {
     if (!capturedTokens.length) {
       const empty = document.createElement('span');
       empty.className = 'sub';
-      empty.textContent = 'Recognizing signs as the signer performs…';
+      empty.textContent = 'Watch the signs…';
       tokWrap.appendChild(empty);
     } else {
       capturedTokens.forEach((tok, idx) => {
@@ -358,7 +358,7 @@ function updateSlrReconstruction() {
 
   if ($('slr-face')) $('slr-face').textContent = res.facialCue;
   if ($('slr-english')) {
-    $('slr-english').textContent = res.english ? `"${res.english}"` : 'Recognizing signs…';
+    $('slr-english').textContent = res.english ? `"${res.english}"` : 'Watching…';
   }
 
   const whyList = $('slr-why-list');
@@ -393,7 +393,7 @@ function stopWebcamAndVideo() {
   const camBtn = $('btn-cam-toggle');
   if (camBtn) {
     camBtn.classList.remove('cam-active');
-    camBtn.textContent = 'Use Camera';
+    camBtn.textContent = 'Camera';
   }
 }
 
@@ -573,7 +573,7 @@ async function toggleLiveWebcam() {
     const camBtn = $('btn-cam-toggle');
     if (camBtn) {
       camBtn.classList.add('cam-active');
-      camBtn.textContent = 'Stop Camera';
+      camBtn.textContent = 'Stop';
     }
     if ($('slr-now-gloss')) $('slr-now-gloss').textContent = 'Camera Active';
 
@@ -605,6 +605,7 @@ function applyUiMode(mode, persist = true) {
   if (currentTranslation && $('btn-open-studio')) {
     $('btn-open-studio').href = `./index.html?ui=${encodeURIComponent(uiMode)}&seq=${encodeURIComponent(currentTranslation.sequenceText)}`;
   }
+  document.querySelectorAll('details[data-edu-fold]').forEach((d) => { d.open = !isEdu; });
   updateSlrReconstruction();
 
   if (persist) {
@@ -633,7 +634,7 @@ function setupSpeechRecognition() {
   speechRec.onstart = () => {
     isListening = true;
     micBtn.classList.add('listening');
-    micBtn.textContent = 'Listening…';
+    micBtn.textContent = 'Stop';
   };
 
   speechRec.onresult = (event) => {
@@ -658,7 +659,7 @@ function setupSpeechRecognition() {
   speechRec.onend = () => {
     isListening = false;
     micBtn.classList.remove('listening');
-    micBtn.textContent = 'Speak English';
+    micBtn.textContent = 'Speak';
   };
 
   micBtn.addEventListener('click', () => {

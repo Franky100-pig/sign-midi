@@ -426,13 +426,63 @@
       .pager-btn { max-width: 100%; width: 100%; }
       .pager-btn.next { text-align: left; }
     }
+
+    details.more-info {
+      margin: 14px 0;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #111620;
+      padding: 10px 14px;
+    }
+    details.more-info > summary {
+      cursor: pointer;
+      color: var(--blue);
+      font-weight: 600;
+      font-size: 13.5px;
+      list-style: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      user-select: none;
+    }
+    details.more-info > summary::-webkit-details-marker { display: none; }
+    details.more-info > summary::before {
+      content: '▸';
+      font-size: 11.5px;
+      transition: transform 0.15s;
+      display: inline-block;
+    }
+    details.more-info[open] > summary::before { transform: rotate(90deg); }
+    details.more-info > .more-body {
+      margin-top: 10px;
+      color: var(--text);
+      font-size: 13.5px;
+      line-height: 1.6;
+    }
+    details.more-info > .more-body > *:first-child { margin-top: 0; }
+    details.more-info > .more-body > *:last-child { margin-bottom: 0; }
+    .disclaimer-box details.more-info {
+      margin: 8px 0 0;
+      padding: 6px 9px;
+      background: rgba(0, 0, 0, 0.22);
+      border-color: rgba(255, 157, 76, 0.35);
+    }
+    .disclaimer-box details.more-info > summary {
+      color: var(--orange);
+      font-size: 12px;
+    }
+    .disclaimer-box details.more-info > .more-body {
+      color: #f3d7ba;
+      font-size: 12px;
+    }
+    .article-body .stat-grid { margin-top: 4px; }
   </style>
 </head>
 <body>
   <header>
     <div>
       <h1><span>SignMIDI</span> · ASL Guide</h1>
-      <div class="sub">Short articles on Deaf communities, ASL linguistics, sign library history, and how this prototype works.</div>
+      <div class="sub">Short, simple guides to ASL.</div>
     </div>
     <div class="spacer"></div>
     <nav>
@@ -446,10 +496,14 @@
 
   <main class="guide-shell">
     <aside class="toc-panel" aria-label="Article list">
-      <div class="toc-heading">Short Articles · 6 Reads</div>
+      <div class="toc-heading">6 Short Guides</div>
       <div class="toc-list" id="toc-list"></div>
       <div class="disclaimer-box">
-        <strong>Honest Prototype Note:</strong> SignMIDI is built by a developer who does not know ASL yet. These articles summarize public research for curious learners, and the 3D tools are strictly a learning prototype—not a substitute for Deaf signers or certified interpreters.
+        <strong>Note:</strong> Early learning tool. Not a real interpreter.
+        <details class="more-info">
+          <summary>Need more info?</summary>
+          <div class="more-body">We are still learning ASL. Use this site to practice. For real life, ask Deaf teachers or certified interpreters.</div>
+        </details>
       </div>
     </aside>
 
@@ -457,7 +511,7 @@
   </main>
 
   <footer class="site-foot">
-    Open-source learning &amp; research project on <a href="https://github.com/Franky100-pig/sign-midi" target="_blank" rel="noreferrer">GitHub (Franky100-pig/sign-midi)</a> · Educational overview only; always consult Deaf communities and qualified interpreters for authoritative ASL guidance.
+    <a href="https://github.com/Franky100-pig/sign-midi" target="_blank" rel="noreferrer">GitHub</a> · For learning only.
   </footer>
 
   <script>
@@ -465,283 +519,275 @@
       {
         id: 'community',
         num: '01',
-        category: 'Deaf Community',
-        readTime: '3 min read',
-        title: 'Why Sign Language Matters: The Deaf Community in Numbers',
-        lead: 'Sign languages are vibrant natural languages shared by tens of millions of people worldwide—not gestures invented as an afterthought to speech.',
+        category: 'Deaf People',
+        readTime: '1 min',
+        title: 'Who Uses Sign Language?',
+        lead: 'Sign language is a real language. Millions of people use it every day.',
         body: `
           <div class="stat-grid">
             <div class="stat-tile">
               <div class="stat-num">1.5B+</div>
-              <div class="stat-label">People worldwide living with some degree of hearing loss (WHO)</div>
+              <div class="stat-label">People with some hearing loss (WHO)</div>
             </div>
             <div class="stat-tile teal">
               <div class="stat-num">~430M</div>
-              <div class="stat-label">People experiencing disabling hearing loss requiring rehabilitation (WHO)</div>
+              <div class="stat-label">Need hearing support (WHO)</div>
             </div>
             <div class="stat-tile orange">
               <div class="stat-num">70M+</div>
-              <div class="stat-label">Deaf people globally who use national sign languages (WFD)</div>
+              <div class="stat-label">Deaf people who sign (WFD)</div>
             </div>
             <div class="stat-tile purple">
               <div class="stat-num">500K–1M</div>
-              <div class="stat-label">Estimated primary ASL users in the United States (common public range)</div>
+              <div class="stat-label">ASL users in the US</div>
             </div>
           </div>
 
-          <h3>Why people use sign language</h3>
-          <p>For many Deaf people, sign language is their <strong>first and most natural language</strong>. Spoken languages rely on sound, which can make rapid group conversations, classrooms, or everyday public spaces exhausting or inaccessible even with hearing aids or lip-reading. A visual language lets information arrive directly, clearly, and effortlessly through hand movement, posture, and facial expression.</p>
-          <p>Inside the community, people often distinguish between lowercase <strong>deaf</strong> (the audiological condition of hearing loss) and uppercase <strong>Deaf</strong> (a shared cultural identity, history, humor, and linguistic community built around sign language).</p>
-
-          <h3>Sign language is not universal—and not "English on the hands"</h3>
+          <h3>Learn the key facts</h3>
           <ul>
-            <li><strong>Over 300 distinct sign languages exist worldwide.</strong> American Sign Language (ASL) is unrelated to British Sign Language (BSL)—a Deaf signer from New York and one from London generally cannot understand each other without learning the other language.</li>
-            <li><strong>ASL is closer to French Sign Language (LSF)</strong> than to spoken English because of its 19th-century historical roots.</li>
-            <li><strong>Chinese Sign Language (CSL), Japanese Sign Language (JSL), and others</strong> each have their own handshapes, fingerspelling systems, idioms, and grammatical rules.</li>
+            <li>Sign language uses hands, body, and face.</li>
+            <li>Every country has its own sign language.</li>
+            <li>ASL is not English on the hands.</li>
           </ul>
 
-          <div class="callout teal">
-            <strong>Takeaway for builders:</strong> Good accessibility software never treats Deaf users as a footnote or assumes one country's sign dictionary can simply be translated word-for-word into another.
-          </div>
-
-          <div class="source-list">
-            <strong>References</strong>
-            <a href="https://www.who.int/news-room/fact-sheets/detail/deafness-and-hearing-loss" target="_blank" rel="noreferrer">WHO: Deafness and hearing loss</a> ·
-            <a href="https://wfdeaf.org/our-work/" target="_blank" rel="noreferrer">World Federation of the Deaf (WFD)</a> ·
-            <a href="https://www.nidcd.nih.gov/health/statistics/quick-statistics-hearing" target="_blank" rel="noreferrer">NIDCD: Quick Statistics About Hearing</a>
-          </div>
+          <details class="more-info">
+            <summary>Need more info?</summary>
+            <div class="more-body">
+              <p>For many Deaf people, sign language is their first language. Sound can be hard to follow in groups or loud rooms. Signs are clear and visual.</p>
+              <p>There are over 300 sign languages in the world. American Sign Language (ASL) is not the same as British Sign Language (BSL). ASL grew closer to French Sign Language (LSF). Chinese Sign Language (CSL) and Japanese Sign Language (JSL) are also different languages.</p>
+              <p>People often write lowercase <strong>deaf</strong> for hearing loss, and capital <strong>Deaf</strong> for the shared community and culture.</p>
+              <div class="source-list">
+                <strong>Sources</strong>
+                <a href="https://www.who.int/news-room/fact-sheets/detail/deafness-and-hearing-loss" target="_blank" rel="noreferrer">WHO</a> ·
+                <a href="https://wfdeaf.org/our-work/" target="_blank" rel="noreferrer">WFD</a> ·
+                <a href="https://www.nidcd.nih.gov/health/statistics/quick-statistics-hearing" target="_blank" rel="noreferrer">NIDCD</a>
+              </div>
+            </div>
+          </details>
         `,
-        cta: [{ label: 'Explore 35 Everyday Words', href: './examples.html' }],
+        cta: [{ label: 'See Words', href: './examples.html' }],
       },
       {
         id: 'asl-basics',
         num: '02',
-        category: 'ASL Linguistics',
-        readTime: '3 min read',
-        title: 'How ASL Works: Five Parameters & Facial Grammar',
-        lead: 'A sign is never just a handshape. Changing where your hand moves—or raising your eyebrows—can completely change the meaning of a sentence.',
+        category: 'How ASL Works',
+        readTime: '1 min',
+        title: 'Watch the Hands and Face',
+        lead: 'A sign is more than one hand shape. Watch all five parts.',
         body: `
-          <h3>The five building blocks of every sign</h3>
-          <p>Linguists analyze every ASL sign using five simultaneous parameters. Change even one, and you may produce a different word:</p>
           <ol>
-            <li><strong>Handshape:</strong> Which fingers are extended, bent, spread, or touching the thumb (for example, an open flat hand vs. a fist).</li>
-            <li><strong>Location:</strong> Where the sign is made—forehead, cheek, chin, chest, or neutral space in front of the torso.</li>
-            <li><strong>Movement:</strong> Path, speed, repetition, and crispness (a single tap vs. a circular rub).</li>
-            <li><strong>Palm orientation:</strong> Which direction the palm faces (up, down, inward, outward, or sideways).</li>
-            <li><strong>Non-manual markers (NMMs):</strong> Eyebrows, eye gaze, cheek puffs, mouth shapes, and head nods or shakes.</li>
+            <li><strong>Hand shape:</strong> Look at the fingers.</li>
+            <li><strong>Place:</strong> Look where the hand is.</li>
+            <li><strong>Move:</strong> Watch how the hand moves.</li>
+            <li><strong>Palm:</strong> See which way it faces.</li>
+            <li><strong>Face:</strong> Watch the brows, eyes, and head.</li>
           </ol>
 
-          <h3>Why the face is grammar, not decoration</h3>
-          <p>In spoken English, pitch rises at the end of a Yes/No question. In ASL, your <strong>eyebrows and head</strong> carry that exact grammatical signal:</p>
-          <ul>
-            <li><strong>Raised eyebrows (<code>CC20</code> in SignMIDI):</strong> Marks Yes/No questions like <em>"Are you tired?"</em></li>
-            <li><strong>Furrowed eyebrows (<code>CC21</code>):</strong> Marks Wh-questions (<code>WHO</code>, <code>WHAT</code>, <code>WHERE</code>, <code>WHEN</code>, <code>WHY</code>, <code>HOW</code>).</li>
-            <li><strong>Head shake (<code>CC22</code>):</strong> Reinforces or creates negation even without a separate spoken-style word like "do not."</li>
-          </ul>
+          <p><strong>Remember:</strong> Raise your brows for yes/no questions. Lower them for who, what, or where. Shake your head for "no" or "not."</p>
 
-          <h3>Word order &amp; proper names</h3>
-          <p>ASL often follows a <strong>Time–Topic–Comment</strong> rhythm rather than English Subject–Verb–Object order. For example, <em>"Where are you going tomorrow?"</em> commonly maps to <code>TOMORROW YOU GO WHERE</code>, with furrowed brows marking the Wh-question.</p>
-          <p>What about people's names like <strong>Franky</strong>? First, you <strong>fingerspell</strong> the letters (<code>#F-#R-#A-#N-#K-#Y</code>). In real Deaf culture, a person is only given a unique shortcut called a <strong>Name Sign</strong> as a gift from a Deaf community member—hearing learners should never invent their own.</p>
+          <details class="more-info">
+            <summary>Need more info?</summary>
+            <div class="more-body">
+              <p>ASL word order is often different from English. Put the time first. Example: "Where are you going tomorrow?" becomes <code>TOMORROW YOU GO WHERE</code> with lowered brows.</p>
+              <p>Spell names letter by letter, like <code>#F-#R-#A-#N-#K-#Y</code>. Only a Deaf person should give you a special Name Sign.</p>
+              <p>Changing just one part of a sign—like flat hand vs. fist—can turn one word into a new word.</p>
+            </div>
+          </details>
 
           <div class="try-bar">
-            <a class="try-link" href="./symbols.html">Try Hand &amp; Expression Explorer →</a>
-            <a class="try-link" href="./translate.html">Test Word Order in Live Bridge →</a>
+            <a class="try-link" href="./symbols.html">Try Hand Explorer →</a>
+            <a class="try-link" href="./translate.html">Try Live Bridge →</a>
           </div>
         `,
       },
       {
         id: 'history',
         num: '03',
-        category: 'History & Data',
-        readTime: '4 min read',
-        title: 'From 1817 to Digital Sign Libraries: A Brief History of ASL',
-        lead: 'It took nearly 150 years for ASL to be recognized scientifically as a full language—and building open, accurate 3D sign libraries is still a young frontier.',
+        category: 'History',
+        readTime: '1 min',
+        title: 'Short History of ASL',
+        lead: 'ASL grew from real Deaf people. It took a long time to be respected.',
         body: `
           <div class="timeline">
             <div class="tl-item">
-              <div class="tl-year">Pre-1817</div>
-              <div class="tl-title">Local Signing &amp; Martha's Vineyard</div>
-              <div class="tl-desc">Before a national school existed, Deaf Americans used home signs and regional communities—most famously on Martha's Vineyard, where both deaf and hearing residents shared a local sign language.</div>
-            </div>
-            <div class="tl-item">
               <div class="tl-year">1817</div>
-              <div class="tl-title">Thomas Hopkins Gallaudet &amp; Laurent Clerc</div>
-              <div class="tl-desc">Seeking better education for his neighbor's deaf daughter Alice Cogswell, Gallaudet traveled to Paris and met Deaf educator Laurent Clerc. Together they founded the American School for the Deaf in Hartford, Connecticut, blending French Sign Language (LSF) with local American signs to form modern ASL.</div>
+              <div class="tl-title">First US Deaf school opens</div>
+              <div class="tl-desc">Gallaudet and Clerc blend French signs with local US signs.</div>
             </div>
             <div class="tl-item">
               <div class="tl-year">1880</div>
-              <div class="tl-title">The Milan Conference &amp; Oralism</div>
-              <div class="tl-desc">A global shift toward "oralism" pushed sign language out of many classrooms for nearly a century, forcing Deaf students to focus solely on speech and lip-reading while ASL survived through community resilience.</div>
+              <div class="tl-title">Many schools ban signing</div>
+              <div class="tl-desc">Deaf students keep ASL alive outside class.</div>
             </div>
             <div class="tl-item">
-              <div class="tl-year">1960–1965</div>
-              <div class="tl-title">William Stokoe &amp; the Linguistic Revolution</div>
-              <div class="tl-desc">At Gallaudet, professor William Stokoe published <em>Sign Language Structure</em> (1960) and, with Deaf colleagues Dorothy Casterline and Carl Croneberg, <em>A Dictionary of American Sign Language on Linguistic Principles</em> (1965)—proving scientifically that ASL is a complete, rule-governed language analyzed by handshape, location, and movement.</div>
+              <div class="tl-year">1960</div>
+              <div class="tl-title">Proof that ASL is a full language</div>
+              <div class="tl-desc">Research shows ASL has clear rules and grammar.</div>
             </div>
             <div class="tl-item">
-              <div class="tl-year">2010s–Today</div>
-              <div class="tl-title">Digital Corpora, Pose Tracking &amp; Open 3D Archives</div>
-              <div class="tl-desc">Research databases like <strong>ASL-LEX 2.0</strong> (2,723 phonological entries, CC BY 4.0 tabular data), <strong>Microsoft ASL Citizen</strong> (crowdsourced Deaf signer video clips for research), and <strong>StudioGalt's CC0 mocap archive</strong> opened the door to browser-based sign learning and computer vision.</div>
+              <div class="tl-year">Today</div>
+              <div class="tl-title">Open sign word lists</div>
+              <div class="tl-desc">Online lists help people learn and build tools.</div>
             </div>
           </div>
 
-          <h3>Why open 3D sign libraries are still so rare</h3>
-          <p>Even today, most sign languages around the world face a big gap between academic videos and clean, reusable 3D motion data:</p>
-          <ul>
-            <li><strong>Privacy &amp; consent:</strong> Video datasets feature real people's faces and hands, so most carry strict non-commercial or academic-only release agreements.</li>
-            <li><strong>Fingers are hard to capture:</strong> Standard motion capture blurs fast finger spellings and misses subtle eyebrow cues without specialized rigs.</li>
-            <li><strong>Text descriptions aren't motion:</strong> Many online dictionaries only list written descriptions of a sign, which leaves developers and learners without playable 3D animations—a bottleneck that is especially visible outside ASL (such as in Chinese Sign Language).</li>
-          </ul>
-
-          <div class="callout">
-            <strong>How SignMIDI navigates this responsibly:</strong> SignMIDI never redistributes raw human videos from research datasets. It combines open tabular phonology (<code>ASL-LEX 2.0</code>), an Apache-2.0 parametric sign compiler (<code>@three-ws/sign-language</code>), hand-authored templates, and a compact 98.5 KB offline classifier trained solely on landmark features.
-          </div>
+          <details class="more-info">
+            <summary>Need more info?</summary>
+            <div class="more-body">
+              <p>Before 1817, Deaf Americans used local signs. On Martha's Vineyard, both deaf and hearing neighbors signed together.</p>
+              <p>In 1817, Thomas Hopkins Gallaudet and Deaf teacher Laurent Clerc opened the American School for the Deaf in Hartford, Connecticut.</p>
+              <p>In 1960, William Stokoe—working with Deaf colleagues Dorothy Casterline and Carl Croneberg—showed ASL is a complete language.</p>
+              <p>Free 3D sign data is still rare. Videos show real faces, so many datasets stay private. Fast fingers are also hard to film in 3D.</p>
+              <p>SignMIDI does not share raw human videos. It uses open word data (<code>ASL-LEX 2.0</code>, 2,723 signs), open code, and a small local model.</p>
+            </div>
+          </details>
         `,
       },
       {
         id: 'why-signmidi',
         num: '04',
-        category: 'Origin Story',
-        readTime: '3 min read',
-        title: 'Why We Built SignMIDI: "Information-Space Origami"',
-        lead: 'Music solved the gap between heavy audio recordings and lifeless sheet music with MIDI in 1983. SignMIDI asks whether sign language can borrow the same idea.',
+        category: 'Why We Built This',
+        readTime: '1 min',
+        title: 'Why Make SignMIDI?',
+        lead: 'Think of sheet music for hands. Small to send. Easy to slow down.',
         body: `
-          <h3>Two flawed extremes for digital signing</h3>
-          <p>When you want to store, teach, or transmit sign language on the web, you usually get stuck between two extremes:</p>
+          <ul>
+            <li><strong>Video</strong> looks real, but files are big.</li>
+            <li><strong>Text lists</strong> are small, but feel stiff.</li>
+            <li><strong>SignMIDI</strong> saves simple sign steps plus speed and face moves.</li>
+          </ul>
+          <p>Slow it down. Repeat one word. Turn the face on or off.</p>
 
-          <table class="compare-table">
-            <thead>
-              <tr>
-                <th>Format</th>
-                <th>Analogy</th>
-                <th>Strength</th>
-                <th>Limitation</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>MP4 Video</strong></td>
-                <td>WAV audio</td>
-                <td>Rich, authentic human signing</td>
-                <td>Heavy (~1–3 MB/sentence), uneditable, blurs on dropped frames</td>
-              </tr>
-              <tr>
-                <td><strong>Static Notation</strong><br /><small>(HamNoSys / SiGML)</small></td>
-                <td>Printed sheet music</td>
-                <td>Tiny and linguistically structured</td>
-                <td>Feels robotic—strips away speed, crispness, and facial contour</td>
-              </tr>
-              <tr>
-                <td><strong>SignMIDI (<code>.smid</code>)</strong></td>
-                <td>MIDI 1.0 Piano Roll</td>
-                <td>Tiny (~90–450 bytes/phrase), editable, keeps timing &amp; face curves</td>
-                <td>Early prototype—depends on clean hand-calibrated templates &amp; signer review</td>
-              </tr>
-            </tbody>
-          </table>
-
-          <h3>The origami principle</h3>
-          <p>Just like the James Webb Space Telescope folded its giant sunshield into a rocket and unfolded it in orbit, a MIDI file doesn't carry raw sound waves—it carries <strong>discrete notes plus expressive modulation curves</strong>, trusting the listener's device to play the instrument locally.</p>
-          <p>SignMIDI applies the same idea to ASL: store the <strong>clean sign symbols</strong> alongside lightweight continuous channels (<code>CC11</code> speed groove, <code>CC71</code> muscular crispness, <code>CC74</code> trajectory arc, and <code>CC20–CC23</code> eyebrows/head/mouth), then unfold them onto a local 3D character right in the browser.</p>
-
-          <h3>Why start as an open-source learning prototype?</h3>
-          <p>I am a developer who does not know ASL yet. Building this in the open serves three modest goals: testing compact symbolic encoding on the open web, giving beginners a slow-motion 3D sandbox they can scrub frame by frame, and inviting honest corrections from people who actually know and live with ASL.</p>
+          <details class="more-info">
+            <summary>Need more info?</summary>
+            <div class="more-body">
+              <table class="compare-table">
+                <thead>
+                  <tr>
+                    <th>Type</th>
+                    <th>Good</th>
+                    <th>Hard</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Video (MP4)</strong></td>
+                    <td>Real human signer</td>
+                    <td>Big file (~1–3 MB), hard to edit</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Written notes</strong></td>
+                    <td>Tiny file</td>
+                    <td>Stiff motion, misses face</td>
+                  </tr>
+                  <tr>
+                    <td><strong>SignMIDI (<code>.smid</code>)</strong></td>
+                    <td>Tiny (~90–450 bytes), keeps speed and face</td>
+                    <td>Early tool; still needs Deaf review</td>
+                  </tr>
+                </tbody>
+              </table>
+              <p>Just like music MIDI files tell a piano which notes to play, SignMIDI tells a 3D character which sign and face to make.</p>
+              <p>We built this in the open to learn, test small files, and welcome honest tips from Deaf signers.</p>
+            </div>
+          </details>
 
           <div class="try-bar">
-            <a class="try-link" href="./index.html">Open Sign Studio →</a>
-            <a class="try-link" href="https://github.com/Franky100-pig/sign-midi" target="_blank" rel="noreferrer">View Repo on GitHub ↗</a>
+            <a class="try-link" href="./index.html">Open Studio →</a>
+            <a class="try-link" href="https://github.com/Franky100-pig/sign-midi" target="_blank" rel="noreferrer">GitHub ↗</a>
           </div>
         `,
       },
       {
         id: 'methods',
         num: '05',
-        category: 'System & Methods',
-        readTime: '4 min read',
-        title: 'Under the Hood: How Both Directions Work in the Browser',
-        lead: 'Everything in SignMIDI runs 100% locally in your browser—no backend server, and your webcam video never leaves your device.',
+        category: 'How It Works',
+        readTime: '1 min',
+        title: 'How This Site Runs',
+        lead: 'Everything runs on your device. Your camera video never leaves your computer.',
         body: `
-          <div class="arch-wrap" aria-label="SignMIDI dual-direction architecture">
-            <div class="arch-row">
-              <div class="arch-dir">English → ASL</div>
-              <div class="arch-node">English / Voice<small>Web Speech API</small></div>
-              <span class="arch-arrow">→</span>
-              <div class="arch-node">Syntax Reorderer<small>english_to_asl.js</small></div>
-              <span class="arch-arrow">→</span>
-              <div class="arch-node">Lexicon + #Spell<small>everyday_lexicon.js</small></div>
-              <span class="arch-arrow">→</span>
-              <div class="arch-node"><code>.smid</code> Bytes<small>~90–450 B/phrase</small></div>
-              <span class="arch-arrow">→</span>
-              <div class="arch-node">3D Studio Rig<small>52 Mixamo bones</small></div>
-            </div>
-            <div class="arch-row">
-              <div class="arch-dir rev">ASL → English</div>
-              <div class="arch-node">Video / Camera<small>Local only</small></div>
-              <span class="arch-arrow">→</span>
-              <div class="arch-node">MediaPipe Vision<small>Hand · Pose · Face</small></div>
-              <span class="arch-arrow">→</span>
-              <div class="arch-node">Isotropic Norm<small>Aspect + 170-d vec</small></div>
-              <span class="arch-arrow">→</span>
-              <div class="arch-node">V2 Classifier<small>98.5 KB · 50 signs</small></div>
-              <span class="arch-arrow">→</span>
-              <div class="arch-node">Plan A Grammar<small>asl_to_english.js</small></div>
-            </div>
-          </div>
-
-          <h3>Direction 1: English → 3D ASL (Rule-driven)</h3>
-          <p>The forward direction does <strong>not</strong> guess hand motions with an image generator. Instead, <code>english_to_asl.js</code> lemmatizes words, reorders phrases (time fronted, Wh-words moved to the end, negation placed post-verbally), and maps each gloss to calibrated 3D poses from <code>vendor/sign-language.js</code> and <code>everyday_lexicon.js</code>—falling back to fingerspelling (<code>#NAME</code>) for unknown words and proper nouns.</p>
-          <p>Those clips are baked into a single continuous phrase timeline with cross-word co-articulation and procedural facial grammar, then driven onto a lightweight procedural 3D character (<code>studio_avatar.js</code>) with zero heavy model downloads.</p>
-
-          <h3>Direction 2: ASL Video / Camera → English (Local ML)</h3>
-          <p>The reverse direction loads <code>@mediapipe/tasks-vision</code> locally (with automatic GPU → CPU fallback) to extract 21-point hand landmarks, shoulder/wrist pose anchors, and facial cues. Key engineering details:</p>
           <ul>
-            <li><strong>Isotropic aspect-ratio normalization:</strong> MediaPipe outputs <code>x</code> and <code>y</code> relative to video width and height separately. Scaling by <code>videoWidth / videoHeight</code> stops 16:9 videos from stretching vertically by 1.78× and dropping chest-level signs below the activity threshold.</li>
-            <li><strong>Face-based head-shake detection:</strong> Uses nose-tip offset between the eyes (requiring smoothed left–right direction reversals), avoiding false negations triggered by shoulder jitter on stylized characters or dark clothing.</li>
-            <li><strong>Lightweight V2 classifier (<code>sign_classifier_v2.json</code>):</strong> A 98.5 KB linear softmax + class-centroid model trained offline on 50 everyday signs from ASL Citizen landmarks (<strong>87.5% CV Top-1 / 96.7% Top-3</strong> offline, plus cosine/probability thresholds to reject out-of-vocabulary signs as <code>[UNKNOWN]</code>).</li>
-            <li><strong>Plan A inverse grammar:</strong> Reconstructs English clauses from gloss tokens and facial cues in under 1 millisecond, with no cloud LLM required.</li>
+            <li><strong>Left side:</strong> Type English. Watch the 3D signer.</li>
+            <li><strong>Right side:</strong> Play a clip or use your camera. Read the English.</li>
           </ul>
-
           <div class="callout orange">
-            <strong>Known honest limits:</strong> Recognition currently covers 50 isolated everyday signs (not full continuous conversation). Performance drops on stylized low-poly 3D avatars, heavy text overlays across the face, occluded hands, or signs outside the 50-word list—and we welcome real-world test videos to keep improving it.
+            <strong>Limits:</strong> It knows 50 single signs right now. It can miss fast hands or new words.
           </div>
+
+          <details class="more-info">
+            <summary>Need more info?</summary>
+            <div class="more-body">
+              <div class="arch-wrap" aria-label="SignMIDI dual-direction diagram">
+                <div class="arch-row">
+                  <div class="arch-dir">English → ASL</div>
+                  <div class="arch-node">Text / Voice<small>Browser speech</small></div>
+                  <span class="arch-arrow">→</span>
+                  <div class="arch-node">Word Order<small>english_to_asl.js</small></div>
+                  <span class="arch-arrow">→</span>
+                  <div class="arch-node">Word List<small>everyday_lexicon.js</small></div>
+                  <span class="arch-arrow">→</span>
+                  <div class="arch-node"><code>.smid</code> File<small>~90–450 bytes</small></div>
+                  <span class="arch-arrow">→</span>
+                  <div class="arch-node">3D Signer<small>52 bones</small></div>
+                </div>
+                <div class="arch-row">
+                  <div class="arch-dir rev">ASL → English</div>
+                  <div class="arch-node">Video / Camera<small>Stays local</small></div>
+                  <span class="arch-arrow">→</span>
+                  <div class="arch-node">MediaPipe<small>Hands · Body · Face</small></div>
+                  <span class="arch-arrow">→</span>
+                  <div class="arch-node">Size Fix<small>No 16:9 stretch</small></div>
+                  <span class="arch-arrow">→</span>
+                  <div class="arch-node">Small Model<small>98.5 KB · 50 signs</small></div>
+                  <span class="arch-arrow">→</span>
+                  <div class="arch-node">English Text<small>asl_to_english.js</small></div>
+                </div>
+              </div>
+              <p><strong>English → ASL:</strong> Changes word order, picks known signs, and spells unknown names letter by letter.</p>
+              <p><strong>ASL → English:</strong> Tracks hands, shoulders, and face in your browser with MediaPipe. Matches each move against 50 signs (87.5% Top-1 offline test score) and skips unclear moves.</p>
+              <p>It works best with clear light, plain clothes, and one sign at a time.</p>
+            </div>
+          </details>
 
           <div class="try-bar">
-            <a class="try-link" href="./translate.html">Test Both Directions in Live Bridge →</a>
+            <a class="try-link" href="./translate.html">Try Live Bridge →</a>
           </div>
         `,
       },
       {
         id: 'ethics',
         num: '06',
-        category: 'Community & Ethics',
-        readTime: '2 min read',
-        title: 'Using Sign Prototypes Respectfully & How to Help',
-        lead: 'Technology works best when it amplifies Deaf leadership instead of trying to replace it.',
+        category: 'Be Respectful',
+        readTime: '1 min',
+        title: 'Learn with Deaf Teachers',
+        lead: 'Apps can help you practice. Real Deaf teachers know the language best.',
         body: `
-          <h3>What this tool is—and is not</h3>
           <ul>
-            <li><strong>What it is:</strong> A free, open-source learning sandbox and symbolic compression experiment for exploring how signs, transitions, and facial grammar fit together.</li>
-            <li><strong>What it is not:</strong> It is <strong>not</strong> a certified translator and should never replace qualified human interpreters in healthcare, legal, workplace, emergency, or classroom settings.</li>
+            <li><strong>Do:</strong> Use this site to practice simple signs.</li>
+            <li><strong>Do:</strong> Learn from Deaf teachers and Deaf-made videos.</li>
+            <li><strong>Don't:</strong> Use this site for doctors, law, school, or emergencies.</li>
           </ul>
+          <p>Spot a wrong sign? Tell us on GitHub.</p>
 
-          <h3>How to learn respectfully</h3>
-          <p>If you are inspired to learn ASL beyond this sandbox, the best teachers are always <strong>Deaf educators, community classes, and Deaf-created dictionaries</strong>—language lives in real human expression, regional variation, and culture that no early 3D rig can capture.</p>
-
-          <h3>How you can contribute</h3>
-          <p>Because SignMIDI is early and built by a non-signer, specific honest feedback is the single most valuable contribution:</p>
-          <ul>
-            <li>Point out which signs in <strong>Learn Examples</strong> or <strong>Live Bridge</strong> have incorrect handshapes, locations, or palm orientations.</li>
-            <li>Flag transitions that feel too fast, stiff, or hard to read.</li>
-            <li>Suggest everyday words or grammar rules that should be fixed first.</li>
-          </ul>
-
-          <div class="source-list">
-            <strong>Trusted Resources &amp; Project Links</strong>
-            <a href="https://gallaudet.edu/" target="_blank" rel="noreferrer">Gallaudet University</a> ·
-            <a href="https://asl-lex.org/" target="_blank" rel="noreferrer">ASL-LEX 2.0</a> ·
-            <a href="https://www.microsoft.com/en-us/research/project/asl-citizen/" target="_blank" rel="noreferrer">Microsoft ASL Citizen</a> ·
-            <a href="https://github.com/Franky100-pig/sign-midi/issues" target="_blank" rel="noreferrer">Report a sign correction on GitHub ↗</a>
-          </div>
+          <details class="more-info">
+            <summary>Need more info?</summary>
+            <div class="more-body">
+              <p>Real ASL is full of culture, humor, and local style. A 3D helper cannot replace a human interpreter.</p>
+              <p>Helpful ways to improve this project:</p>
+              <ul>
+                <li>Tell us which signs have the wrong hand shape or place.</li>
+                <li>Tell us which moves feel too fast or stiff.</li>
+                <li>Ask for common words we should add next.</li>
+              </ul>
+              <div class="source-list">
+                <strong>Trusted Links</strong>
+                <a href="https://gallaudet.edu/" target="_blank" rel="noreferrer">Gallaudet University</a> ·
+                <a href="https://asl-lex.org/" target="_blank" rel="noreferrer">ASL-LEX 2.0</a> ·
+                <a href="https://www.microsoft.com/en-us/research/project/asl-citizen/" target="_blank" rel="noreferrer">ASL Citizen</a> ·
+                <a href="https://github.com/Franky100-pig/sign-midi/issues" target="_blank" rel="noreferrer">Report a fix on GitHub ↗</a>
+              </div>
+            </div>
+          </details>
         `,
         cta: [{ label: 'Try Live Bridge', href: './translate.html' }],
       },

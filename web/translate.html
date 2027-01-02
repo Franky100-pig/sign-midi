@@ -142,6 +142,42 @@
     @media (max-width: 1060px) {
       .bridge-grid { grid-template-columns: 1fr; }
     }
+
+    details.more-info {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #111620;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    details.more-info > summary {
+      cursor: pointer;
+      color: var(--blue);
+      font-weight: 600;
+      font-size: 12.5px;
+      list-style: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      user-select: none;
+    }
+    details.more-info > summary::-webkit-details-marker { display: none; }
+    details.more-info > summary::before {
+      content: '▸';
+      font-size: 11px;
+      transition: transform .15s;
+      display: inline-block;
+    }
+    details.more-info[open] > summary::before { transform: rotate(90deg); }
+    details.more-info > .more-body {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      line-height: 1.5;
+      color: var(--text);
+    }
   </style>
 </head>
 <body data-ui="education">
@@ -153,7 +189,7 @@
   <header>
     <div>
       <h1><span>SignMIDI</span> · <span id="hdr-title">Live Bridge</span></h1>
-      <div class="sub edu-only">English or voice to 3D ASL on the left · Sign clips, video, or camera to natural English on the right.</div>
+      <div class="sub edu-only">Type or speak English. Or show a sign.</div>
       <div class="sub expert-only">Bidirectional ASL syntax &amp; 21-point landmark pipeline (.smid compiler + Plan A inverse grammar)</div>
     </div>
     <div class="spacer"></div>
@@ -186,27 +222,27 @@
       <section class="card" id="panel-en2asl" aria-labelledby="title-en2asl">
         <div class="card-head">
           <span class="dir-dot"></span>
-          <span class="card-title" id="title-en2asl">English or Voice → 3D ASL</span>
-          <span class="status-tag" id="tag-en2asl">Hearing → Deaf</span>
+          <span class="card-title" id="title-en2asl">English → ASL</span>
+          <span class="status-tag" id="tag-en2asl">Type or speak</span>
         </div>
         <div class="card-body">
           <div class="input-wrap">
             <div class="field-lbl">
-              <label for="en-input" id="lbl-en-input">Everyday English Sentence</label>
+              <label for="en-input" id="lbl-en-input">Type English:</label>
               <span class="expert-only" id="lex-coverage-stat">130+ lexical signs + #FINGERSPELL</span>
             </div>
-            <textarea id="en-input" class="en-box" placeholder="Type any everyday English sentence…">Where are you going tomorrow?</textarea>
+            <textarea id="en-input" class="en-box" placeholder="Type a short sentence…">Where are you going tomorrow?</textarea>
             <div id="en-error" class="err-banner" role="alert"></div>
           </div>
 
           <div class="chip-row" id="en-samples">
-            <span>Examples:</span>
+            <span>Try:</span>
           </div>
 
           <div class="action-bar">
-            <button type="button" class="primary" id="btn-translate-sign">Translate &amp; Sign</button>
-            <button type="button" class="mic-btn" id="btn-mic">Speak English</button>
-            <a class="btn" id="btn-open-studio" href="./index.html?seq=TOMORROW%20-%3E%20YOU%20-%3E%20GO%20-%3E%20WHERE%3F">Open in Studio ↗</a>
+            <button type="button" class="primary" id="btn-translate-sign">Sign It</button>
+            <button type="button" class="mic-btn" id="btn-mic">Speak</button>
+            <a class="btn" id="btn-open-studio" href="./index.html?seq=TOMORROW%20-%3E%20YOU%20-%3E%20GO%20-%3E%20WHERE%3F">Studio ↗</a>
             <button type="button" class="expert-only" id="btn-dl-smid">Download .smid</button>
           </div>
 
@@ -240,12 +276,17 @@
 
           <div class="grammar-bridge" id="grammar-bridge" aria-live="polite">
             <div class="gb-head">
-              <span id="gb-title">ASL Word Order</span>
+              <span id="gb-title">ASL Order</span>
               <span class="face-pill" id="gb-face">Furrowed Brows (Wh-Question)</span>
             </div>
-            <div class="src-words-line" id="gb-source-words"></div>
             <div class="gloss-tokens" id="gb-tokens"></div>
-            <ul class="gb-why-list" id="gb-why-list"></ul>
+            <details class="more-info" data-edu-fold>
+              <summary>Need more info?</summary>
+              <div class="more-body">
+                <div class="src-words-line" id="gb-source-words"></div>
+                <ul class="gb-why-list" id="gb-why-list"></ul>
+              </div>
+            </details>
             <div class="rule-trace expert-only" id="gb-trace"></div>
           </div>
         </div>
@@ -255,21 +296,21 @@
       <section class="card" id="panel-slr" aria-labelledby="title-slr">
         <div class="card-head">
           <span class="dir-dot"></span>
-          <span class="card-title" id="title-slr">ASL Signing → Natural English</span>
-          <span class="status-tag" id="tag-slr">Deaf → Hearing · Local Only</span>
+          <span class="card-title" id="title-slr">ASL → English</span>
+          <span class="status-tag" id="tag-slr">Camera or clip</span>
         </div>
         <div class="card-body">
           <div class="chip-row" id="slr-clip-chips">
-            <span>Library clips:</span>
+            <span>Clips:</span>
           </div>
 
           <div class="action-bar">
-            <button type="button" class="primary" id="btn-replay-clip">Replay Clip</button>
-            <button type="button" id="btn-cam-toggle">Use Camera</button>
-            <button type="button" id="btn-upload-vid">Upload Video</button>
+            <button type="button" class="primary" id="btn-replay-clip">Play Again</button>
+            <button type="button" id="btn-cam-toggle">Camera</button>
+            <button type="button" id="btn-upload-vid">Upload</button>
             <input type="file" id="slr-file-input" accept="video/mp4,video/webm,video/quicktime,video/*" hidden />
             <select id="slr-cc0-video-select" class="ctrl-select" aria-label="Load StudioGalt CC0 reference video">
-              <option value="">Reference Video…</option>
+              <option value="">Test Video…</option>
             </select>
           </div>
 
@@ -295,30 +336,35 @@
 
           <div class="out-box" aria-live="polite">
             <div class="field-lbl">
-              <span>Translated English</span>
+              <span>English:</span>
               <span class="expert-only" id="slr-engine-badge">Plan A · Local (&lt;1 ms)</span>
             </div>
             <div class="en-out-text" id="slr-english">"Where are you going tomorrow?"</div>
             <div class="action-bar">
               <button type="button" class="primary" id="btn-tts-speak">Read Aloud</button>
-              <button type="button" id="btn-send-left">Send to Left Signer</button>
+              <button type="button" id="btn-send-left">Sign on Left</button>
               <select id="slr-face-override" class="ctrl-select" aria-label="Facial expression cue">
-                <option value="auto">Expression: Auto</option>
-                <option value="neutral">Expression: Neutral</option>
-                <option value="brow_raise">Expression: Raised Brows (?)</option>
-                <option value="brow_furrow">Expression: Furrowed Brows (Wh-?)</option>
-                <option value="head_shake">Expression: Head Shake (Not)</option>
+                <option value="auto">Face: Auto</option>
+                <option value="neutral">Face: Neutral</option>
+                <option value="brow_raise">Face: Brows Up (?)</option>
+                <option value="brow_furrow">Face: Brows Down (Wh-?)</option>
+                <option value="head_shake">Face: Head Shake (Not)</option>
               </select>
             </div>
           </div>
 
           <div class="grammar-bridge" aria-live="polite">
             <div class="gb-head">
-              <span>Recognized Signs → English Reordering</span>
+              <span>Signs Seen</span>
               <span class="face-pill" id="slr-face">Furrowed Brows (Wh-Question)</span>
             </div>
             <div class="gloss-tokens" id="slr-tokens"></div>
-            <ul class="gb-why-list" id="slr-why-list"></ul>
+            <details class="more-info" data-edu-fold>
+              <summary>Need more info?</summary>
+              <div class="more-body">
+                <ul class="gb-why-list" id="slr-why-list"></ul>
+              </div>
+            </details>
             <div class="composer-row" id="slr-quick-append">
               <span>Add sign:</span>
             </div>

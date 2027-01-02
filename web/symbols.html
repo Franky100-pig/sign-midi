@@ -99,6 +99,45 @@
     body[data-ui="education"] button { min-height: 36px; }
 
     @media (max-width: 1180px) { .layout { grid-template-columns: 1fr; } .sym-list { max-height: 260px; } }
+
+    details.more-info {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #111620;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    details.more-info > summary {
+      cursor: pointer;
+      color: var(--blue);
+      font-weight: 600;
+      font-size: 12.5px;
+      list-style: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      user-select: none;
+    }
+    details.more-info > summary::-webkit-details-marker { display: none; }
+    details.more-info > summary::before {
+      content: '▸';
+      font-size: 11px;
+      transition: transform .15s;
+      display: inline-block;
+    }
+    details.more-info[open] > summary::before { transform: rotate(90deg); }
+    details.more-info > .more-body {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      line-height: 1.5;
+      color: var(--text);
+    }
+
+    body[data-ui="education"] .sym .sym-desc { display: none; }
+    .decode .more-info { margin-top: 8px; }
   </style>
 </head>
 <body data-ui="education">
@@ -110,7 +149,7 @@
   <header>
     <div>
       <h1><span>SignMIDI</span> · <span id="hdr-title">Hand &amp; Expression Explorer</span></h1>
-      <div class="sub edu-only">Click any handshape, body position, or facial expression on the left — or mix your own on the right!</div>
+      <div class="sub edu-only">Tap a shape. Watch the hand. Move the sliders.</div>
       <div class="sub expert-only">Click any standard symbol to see how the avatar moves and compose a raw SignScore packet</div>
     </div>
     <div class="spacer"></div>
@@ -131,7 +170,7 @@
   <div class="layout">
     <!-- Column 1: symbol catalog -->
     <section class="card">
-      <div class="card-head"><span id="cat-head-title">Building Blocks</span> <span class="tag" id="cat-count">—</span></div>
+      <div class="card-head"><span id="cat-head-title">Parts</span> <span class="tag" id="cat-count">—</span></div>
       <div class="tabs" id="tabs"></div>
       <div class="sym-list" id="sym-list"></div>
     </section>
@@ -139,7 +178,7 @@
     <!-- Column 2: avatar + decoded symbol -->
     <section style="display:flex;flex-direction:column;gap:14px;">
       <div class="card">
-        <div class="card-head"><span id="stage-card-title">3D Hand &amp; Face View</span> <span class="tag expert-only">52 Mixamo bones · Studio-Clay face rig</span></div>
+        <div class="card-head"><span id="stage-card-title">3D Hand</span> <span class="tag expert-only">52 Mixamo bones · Studio-Clay face rig</span></div>
         <div class="stage" id="stage"><div class="loading" id="load">Loading avatar…</div></div>
         <div class="stage-foot">
           <span class="expert-only">Mode: <b id="mode">phoneme</b></span>
@@ -157,13 +196,13 @@
             <input id="rate" type="range" min="0.20" max="1.50" step="0.05" value="0.75" aria-label="Fine playback speed" title="Fine speed slider (0.20× – 1.50×, or press [ / ])" />
             <span class="speed-val" id="rate-val">0.75×</span>
           </div>
-          <button id="view" class="accent">Hand close-up</button>
+          <button id="view" class="accent">Close-Up</button>
           <button id="play" class="primary" title="Play / Pause (Space)">Pause</button>
         </div>
       </div>
       <div class="card decode">
         <h2 id="sym-title">—</h2>
-        <p id="sym-desc">—</p>
+        <details class="more-info" data-edu-fold><summary>Need more info?</summary><div class="more-body"><p id="sym-desc" style="margin:0">—</p></div></details>
         <div class="kv expert-only" id="sym-chips"></div>
         <pre id="sym-json" class="expert-only">{}</pre>
       </div>
@@ -171,7 +210,7 @@
 
     <!-- Column 3: Option A Custom Sign Builder (human-friendly labels in Education, technical in Expert) -->
     <section class="card">
-      <div class="card-head"><span id="comp-head-title">Try Customizing Hands &amp; Face</span> <span class="tag expert-only">CH0 / CH1 + CH2 / CH3</span></div>
+      <div class="card-head"><span id="comp-head-title">Make Your Own</span> <span class="tag expert-only">CH0 / CH1 + CH2 / CH3</span></div>
       <div class="fingers">
         <label title="Thumb"><input type="checkbox" data-finger="1" /> <span class="fg-lbl" data-short="T" data-friendly="Thumb">Thumb</span></label>
         <label title="Index finger"><input type="checkbox" data-finger="2" checked /> <span class="fg-lbl" data-short="I" data-friendly="Index">Index</span></label>
@@ -194,9 +233,9 @@
       <div class="actions">
         <button id="download" class="primary expert-only">Download .smid.json</button>
         <button id="copy" class="expert-only">Copy JSON</button>
-        <button id="reset">Reset to Default</button>
+        <button id="reset">Reset</button>
       </div>
-      <div class="hint edu-only">Check or uncheck individual fingers and drag any slider above to experiment with how handshapes, body positions, and facial expressions work together!</div>
+      <details class="more-info edu-only" style="margin:8px 10px 10px;"><summary>Need more info?</summary><div class="more-body">Tap fingers. Pick a curl or place. Drag sliders to watch the hand and face move.</div></details>
       <div class="hint expert-only">Composer writes a real <code>SignScore</code> (CH0 note + CH2/CH3 control points). Click a catalog symbol to load its preset, then tweak here.</div>
       <div class="error" id="status"></div>
     </section>
