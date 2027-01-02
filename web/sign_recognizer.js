@@ -317,7 +317,17 @@ function describeZone(by) {
 /**
  * V2 170-dim Z-invariant sign descriptor engineered for real webcam/video robustness.
  */
+const V2_DIM = 170;
+const V1_DIM = 56;
+const EMPTY_DIAGNOSTICS = () => ({ twoHanded: false, leftDominant: false, zone: 'REST', curls: [0, 0, 0, 0, 0], path2d: 0, oscX: 0, circularity: 0, handsSeen: 0 });
+const frameHasHand = (fr) => Boolean(
+  fr && ((Array.isArray(fr.rightHand) && fr.rightHand.length >= 21) || (Array.isArray(fr.leftHand) && fr.leftHand.length >= 21)),
+);
+
 export function extractStrokeDescriptorV2(frames, zScale = 0.0) {
+  if (!Array.isArray(frames) || frames.length === 0) {
+    return { vec: new Array(V2_DIM).fill(0), diagnostics: EMPTY_DIAGNOSTICS() };
+  }
   const normed = frames.map((fr) => normalizeLandmarkFrame(fr, zScale));
   interpolateMissingHands(normed);
   const active = normed.filter((p) => {
@@ -497,11 +507,15 @@ export function extractStrokeDescriptorV2(frames, zScale = 0.0) {
       path2d: Number(path2.toFixed(2)),
       oscX: Number((absDx - Math.abs(rw[11][0] - rw[0][0])).toFixed(2)),
       circularity: Number(absArea.toFixed(2)),
+      handsSeen: frames.filter(frameHasHand).length,
     },
   };
 }
 
 export function extractStrokeDescriptor(frames, zScale = 1.0) {
+  if (!Array.isArray(frames) || frames.length === 0) {
+    return { vec: new Array(V1_DIM).fill(0), diagnostics: EMPTY_DIAGNOSTICS() };
+  }
   const normedAll = frames.map((fr) => normalizeLandmarkFrame(fr, zScale));
   const core = resampleNucleus(normedAll, 10);
   const M = core.length;
@@ -581,12 +595,32 @@ export function extractStrokeDescriptor(frames, zScale = 1.0) {
       path2d: Number(path2d.toFixed(2)),
       oscX: Number(oscX.toFixed(2)),
       circularity: Number(Math.sqrt(shoelace).toFixed(2)),
+      handsSeen: frames.filter(frameHasHand).length,
     },
   };
 }
 
+function unknownVerdict(engine, rawTopGloss, extra = {}) {
+  return {
+    gloss: '[UNKNOWN]',
+    unknown: true,
+    confidence: 0,
+    rawTopGloss: rawTopGloss || null,
+    rawTopProb: 0,
+    centroidCos: 0,
+    engine,
+    topCandidates: [],
+    ...extra,
+  };
+}
+
 function classifyWithV2Model(frames, model, options = {}) {
+  const engine = model.version || 'v2-asl-citizen-50';
   const { vec, diagnostics } = extractStrokeDescriptorV2(frames, model.zScale ?? 0.0);
+  if (!vec.every(Number.isFinite)) {
+    // Garbage in (NaN / Infinity landmarks) must never turn into a confident gloss.
+    return unknownVerdict(engine, null, { diagnostics: { ...diagnostics, reason: 'non-finite-features' } });
+  }
   const { classes, mean, std, b, W, centroids, dim } = model;
   const K = classes.length;
   const x = new Float64Array(dim);
@@ -633,7 +667,8 @@ function classifyWithV2Model(frames, model, options = {}) {
   const minProb = options.oovMinProb ?? model.oovThreshold?.minProb ?? 0.38;
   const minCos = options.oovMinCos ?? Math.max(model.oovThreshold?.minCos ?? 0.27, 0.45);
   const rejectUnknown = options.rejectUnknown === true;
-  const isUnknown = rejectUnknown && (topProb < minProb || maxCos < minCos);
+  const noHands = !frames.some(frameHasHand);
+  const isUnknown = rejectUnknown && (noHands || topProb < minProb || maxCos < minCos);
 
   return {
     gloss: isUnknown ? '[UNKNOWN]' : best.gloss,
@@ -642,7 +677,7 @@ function classifyWithV2Model(frames, model, options = {}) {
     rawTopGloss: best.gloss,
     rawTopProb: Number(topProb.toFixed(3)),
     centroidCos: Number(maxCos.toFixed(3)),
-    engine: model.version || 'v2-asl-citizen-50',
+    engine,
     topCandidates: ranked.slice(0, 3).map((r) => ({
       gloss: r.gloss,
       confidence: Number((r.exp / denom).toFixed(2)),
@@ -657,11 +692,22 @@ export function classifySignWindow(frames, options = {}) {
   const expectSpell = Boolean(options.fingerspellBias) || (options.useLegacy && (prevGloss === 'NAME' || (prevGloss && prevGloss.startsWith('#'))));
   const useV2 = Boolean(v2ModelCache) && !options.useLegacy && !expectSpell;
 
+  if (!Array.isArray(frames) || frames.length === 0) {
+    const engine = useV2 ? (v2ModelCache.version || 'v2-asl-citizen-50') : 'legacy-prototypes-76';
+    return unknownVerdict(engine, null, { diagnostics: { ...EMPTY_DIAGNOSTICS(), reason: 'empty-window' } });
+  }
+
   if (useV2) {
     return classifyWithV2Model(frames, v2ModelCache, options);
   }
 
   const { vec, diagnostics } = extractStrokeDescriptor(frames, zScale);
+  if (!vec.every(Number.isFinite)) {
+    return unknownVerdict('legacy-prototypes-76', null, { diagnostics: { ...diagnostics, reason: 'non-finite-features' } });
+  }
+  if (options.rejectUnknown === true && !frames.some(frameHasHand)) {
+    return unknownVerdict('legacy-prototypes-76', null, { diagnostics: { ...diagnostics, reason: 'no-hands' } });
+  }
   const ranked = SIGN_PROTOTYPES.map((p) => {
     let sumSq = 0;
     for (let i = 0; i < vec.length; i++) {
