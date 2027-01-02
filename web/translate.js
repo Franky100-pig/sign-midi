@@ -80,6 +80,7 @@ let streamRecognizer = null;
 let webcamStream = null;
 let lastVideoTime = -1;
 let uploadedObjectUrl = null; // blob URL backing a user-uploaded local video (revoked when replaced/left)
+let webcamBusy = false; // true while a camera start is waiting on getUserMedia / the vision tracker
 
 function showToast(msg) {
   const el = $('bridge-toast');
@@ -555,6 +556,7 @@ async function startVideoFileOrUrl(srcUrl, displayLabel) {
 }
 
 async function toggleLiveWebcam() {
+  if (webcamBusy) return; // a start is already waiting on camera permission / the tracker
   if (slrMode === 'webcam' && webcamStream) {
     stopWebcamAndVideo();
     startLibraryClip(0);
@@ -566,6 +568,7 @@ async function toggleLiveWebcam() {
     return;
   }
 
+  webcamBusy = true;
   try {
     stopWebcamAndVideo();
     revokeUploadedObjectUrl(); // leaving an uploaded video (or its ended preview) for the camera
@@ -614,6 +617,8 @@ async function toggleLiveWebcam() {
     // If the track was handed to webcamStream before a later step failed, startLibraryClip stops it.
     showToast(`Camera permission declined or unavailable (${err.message || 'no camera'}).`);
     startLibraryClip(0);
+  } finally {
+    webcamBusy = false;
   }
 }
 
