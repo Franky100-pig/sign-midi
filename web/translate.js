@@ -539,6 +539,7 @@ async function startVideoFileOrUrl(srcUrl, displayLabel) {
         detectedFacial = fin.facial;
         updateSlrReconstruction();
       }
+      slrPlaying = false;
       if ($('slr-play')) $('slr-play').textContent = 'Play';
     };
 
@@ -588,6 +589,8 @@ async function toggleLiveWebcam() {
       camBtn.textContent = 'Stop';
     }
     if ($('slr-now-gloss')) $('slr-now-gloss').textContent = 'Camera Active';
+    if ($('slr-play')) $('slr-play').textContent = 'Pause'; // the library clip may have ended on 'Replay'
+    if ($('slr-clock')) $('slr-clock').textContent = 'LIVE'; // don't keep the previous upload/clip clock
 
     capturedTokens = [];
     detectedFacial = { cue: 'neutral', cc20: 64, cc21: 64, headShake: 0 };
@@ -812,6 +815,7 @@ async function boot() {
   $('btn-upload-vid')?.addEventListener('click', () => $('slr-file-input')?.click());
   $('slr-file-input')?.addEventListener('change', (e) => {
     const file = e.target.files?.[0];
+    e.target.value = ''; // allow re-selecting the same file to restart it
     if (!file) return;
     revokeUploadedObjectUrl(); // release the blob URL of the previous upload
     const objUrl = URL.createObjectURL(file);
