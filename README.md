@@ -29,7 +29,12 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 # 2. Run synthetic multi-signer benchmark
 PYTHONPATH=src python3 scripts/demo_benchmark.py
 
-# 3. Serve the zero-build 3D web suite locally
+# 3. Run the JS boundary tests (recognizer + Live Bridge camera / uploaded-video flows)
+#    Node 22+; the recognizer suite is pure Node, the browser suite needs Chrome/Chromium
+#    and skips itself (not fails) when Chrome or puppeteer-core is unavailable.
+node --test 'tests/web/*.test.mjs'
+
+# 4. Serve the zero-build 3D web suite locally
 python3 -m http.server 8000
 # Open http://127.0.0.1:8000/web/ (Studio, Learn Examples, Hand Explorer, Live Bridge)
 ```

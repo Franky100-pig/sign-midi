@@ -48,7 +48,11 @@ sign-midi/
 │   ├── extract_face_blendshapes.py # MediaPipe 52 ARKit -> sparse CH3 CC events (local only)
 │   └── demo_benchmark.py         # Runnable end-to-end demo: denoise 25 noisy clips -> .smid binary
 └── tests/
-    └── test_core.py              # Unit tests for binary codec, VLQ, DBA denoising, and lexicon join
+    ├── test_core.py              # Unit tests for binary codec, VLQ, DBA denoising, and lexicon join
+    └── web/                      # JS tests (node --test 'tests/web/*.test.mjs')
+        ├── sign_recognizer.boundaries.test.mjs        # Pure-Node recognizer / grammar / overlay contracts
+        ├── translate_camera_upload.browser.test.mjs   # Headless-Chrome camera + uploaded-video flow tests
+        └── fixtures/blank_2s.webm                     # 160x120 VP8 fixture used by upload tests
 ```
 
 ---
