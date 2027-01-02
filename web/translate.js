@@ -570,10 +570,22 @@ async function toggleLiveWebcam() {
     stopWebcamAndVideo();
     revokeUploadedObjectUrl(); // leaving an uploaded video (or its ended preview) for the camera
     if ($('slr-now-gloss')) $('slr-now-gloss').textContent = 'Starting camera…';
-    const [, stream] = await Promise.all([
+    // allSettled so a camera track that resolves after the tracker fails is still seen and stopped.
+    const [trackerRes, streamRes] = await Promise.allSettled([
       loadMediaPipeTracker((msg) => showToast(msg)),
       navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640, height: 480 }, audio: false }),
     ]);
+    if (streamRes.status === 'rejected') {
+      throw streamRes.reason;
+    }
+    const stream = streamRes.value;
+    if (trackerRes.status === 'rejected') {
+      stream.getTracks().forEach((t) => t.stop());
+      const msg = trackerRes.reason?.message || 'tracker load failed';
+      showToast(`Camera note: the on-device vision tracker failed to load (${msg}).`);
+      startLibraryClip(0);
+      return;
+    }
     webcamStream = stream;
     slrMode = 'webcam';
     document.querySelectorAll('#slr-clip-chips .sample-chip').forEach((b) => b.classList.remove('active'));
@@ -599,6 +611,7 @@ async function toggleLiveWebcam() {
     slrPlaying = true;
     updateSlrReconstruction();
   } catch (err) {
+    // If the track was handed to webcamStream before a later step failed, startLibraryClip stops it.
     showToast(`Camera permission declined or unavailable (${err.message || 'no camera'}).`);
     startLibraryClip(0);
   }
