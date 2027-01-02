@@ -740,6 +740,7 @@ export function summarizeUtteranceFacialGrammar(frames) {
   let maxFurrow = 0;
   const yaws = [];
   for (const fr of frames) {
+    if (!fr || typeof fr !== 'object') continue;
     const bs = fr.blendshapes || {};
     const r = 0.5 * (bs.browInnerUp || 0) + 0.25 * ((bs.browOuterUpLeft || 0) + (bs.browOuterUpRight || 0));
     const f = 0.5 * ((bs.browDownLeft || 0) + (bs.browDownRight || 0));
@@ -784,6 +785,9 @@ export function summarizeUtteranceFacialGrammar(frames) {
 }
 
 export function analyzeLandmarkStream(frames, options = {}) {
+  if (!Array.isArray(frames) || frames.length === 0) {
+    return { tokens: [], facial: summarizeUtteranceFacialGrammar([]), segments: [] };
+  }
   const normed = frames.map((fr) => normalizeLandmarkFrame(fr, options.zScale ?? 1.0));
   const segments = [];
   let start = null;
@@ -859,6 +863,8 @@ export class SignStreamRecognizer {
   }
 
   pushFrame(frame) {
+    // Detectors occasionally return nothing (video not ready / no inference); ignore those ticks.
+    if (!frame || typeof frame !== 'object') return;
     this.allFrames.push(frame);
     if (this.allFrames.length > 450) this.allFrames.shift();
     const norm = normalizeLandmarkFrame(frame, this.zScale);
