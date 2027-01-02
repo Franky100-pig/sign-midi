@@ -16,6 +16,7 @@ Every page defaults to a calm, distraction-free **Education Mode** (`0.25×–1.
 - **[Learn Examples](https://franky100-pig.github.io/sign-midi/examples.html)** — Step-by-step choreography, 5-finger visual guides, and learning tips across **35 everyday ASL words** and **14 sentences**.
 - **[Hand & Expression Explorer](https://franky100-pig.github.io/sign-midi/symbols.html)** — Interactive 3D explorer and custom sign builder for handshapes, body anchors, motion paths, and facial grammar.
 - **[Live Bridge](https://franky100-pig.github.io/sign-midi/translate.html)** — Two-way everyday bridge: type or speak English (`SpeechRecognition` mic) into 3D ASL on the left, and verify 21-point hand/pose/face sign recognition + **Plan A** ASL-to-English word-order reconstruction on the right (built-in CC0/ASL-LEX library clips, video upload, and local MediaPipe camera).
+- **[ASL Guide](https://franky100-pig.github.io/sign-midi/guide.html)** — Six short educational articles covering Deaf community stats, ASL linguistics & facial grammar, history (1817 → digital corpora), why SignMIDI was built, and how the browser pipeline works.
 
 ---
 
