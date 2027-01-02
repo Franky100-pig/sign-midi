@@ -1,5 +1,7 @@
 # SignMIDI (`sign-midi`)
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/v1.1/versions/MITNC-1.0/LICENSE)
+
 > **Symbolic + Expressive Compression & Two-Way Learning Bridge for American Sign Language (ASL)**
 
 SignMIDI (`.smid`) treats sign language the way MIDI 1.0 treated music—combining **clean phonological handshapes** (`ASL-LEX 2.0`, zero finger jitter) with **expressive human dynamics** (`Velocity`, `CC11` speed groove, `CC71` muscular crispness, `CC74` trajectory arc, and `CC20–CC23` grammatical facial contours) in **~50–275 bytes** per phrase (**>8,500× smaller** than MP4 video).
@@ -53,3 +55,11 @@ Instead of reinventing NLP or Computer Vision from scratch, SignMIDI fuses permi
 | [`docs/AVATAR_MODEL_SELECTION.md`](./docs/AVATAR_MODEL_SELECTION.md) | Dual-channel 3D skeleton + facial rig architecture & asset licensing |
 | [`data/asl_lex/`](./data/asl_lex/README.md) | Bundled **ASL-LEX 2.0** (`2,723` signs, CC BY 4.0 tabular phonology; no videos) |
 | [`scripts/sample_asl_citizen.py`](./scripts/sample_asl_citizen.py) | Local-only HTTP Range sampler for Microsoft **ASL Citizen** (never redistribute) |
+
+---
+
+## License
+
+SignMIDI's original code and documentation are licensed under **[MIT + NO CLAUDE License (MITNC-1.0)](./LICENSE)** (`LicenseRef-MITNC-1.0`): MIT-style permissions for everyone except the Excluded Parties defined in Section 2 (Anthropic, PBC, its affiliates, and Claude/Claude Code/ClaudeBot systems acting for them). It is **source-available, not OSI Open Source** (GitHub displays it as `Other`); independent users may still use the Work with their own chosen tools and services for non-Anthropic purposes.
+
+Bundled third-party assets retain their own licenses and are **not** re-licensed under MITNC: [ICT-FaceKit](./web/assets/signer.LICENSE.txt) (MIT), [`web/vendor/`](./web/vendor/sign-language.LICENSE) (Apache-2.0), ASL-LEX 2.0 (CC BY 4.0), and StudioGalt CC0 clips. See [`docs/AVATAR_MODEL_SELECTION.md`](./docs/AVATAR_MODEL_SELECTION.md) for the full asset audit.

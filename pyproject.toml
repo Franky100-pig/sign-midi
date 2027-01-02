@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "MIDI-inspired symbolic and expressive kinematics compression for American Sign Language (ASL)"
 readme = "README.md"
 requires-python = ">=3.10"
-license = {text = "MIT"}
+license = {text = "LicenseRef-MITNC-1.0"}
 dependencies = [
     "numpy>=1.24",
     "scipy>=1.10",
